@@ -1,59 +1,45 @@
-# 🏗 Scaffold-ETH 2
+# FOLD desk
 
-<h4 align="center">
-  <a href="https://docs.scaffoldeth.io">Documentation</a> |
-  <a href="https://scaffoldeth.io">Website</a>
-</h4>
+Price, buy, sell, unlock and claim FOLD. Live at https://fold-token.vercel.app
 
-🧪 An open-source, up-to-date toolkit for building decentralized applications (dapps) on the Ethereum blockchain. It's designed to make it easier for developers to create and deploy smart contracts and build user interfaces that interact with those contracts.
+Built with Scaffold-ETH 2. It deploys no contracts. It uses the live FOLD, Interfold vote-lock, and Uniswap v4 contracts on Ethereum mainnet, where they already are. Addresses are in `packages/nextjs/contracts/externalContracts.ts`.
 
-> [!NOTE]
-> 🤖 Scaffold-ETH 2 is AI-ready! It has everything agents need to build on Ethereum. Check `.agents/`, `.claude/`, `.opencode` or `.cursor/` for more info.
+## What each button does
 
-⚙️ Built using NextJS, RainbowKit, Wagmi, Viem, and Typescript.
+| Button | Call | Who | If nobody calls |
+| --- | --- | --- | --- |
+| Buy | Universal Router `execute` (FOLD/ETH v4 pool) | you | nothing changes |
+| Approve FOLD | FOLD `approve(Permit2, exact amount)` | you | you can't sell here |
+| Sell | sign a 20-minute Permit2 permit, then `execute` | you | nothing changes |
+| Unlock | `setApprovalForAll(VotingEscrow)` once, then `beginWithdrawal(id)` per lock | lock owner | FOLD stays locked |
+| Claim | `withdraw(id)` after 30 days | lock owner | FOLD waits, no deadline |
 
-- 🪝 **[Custom hooks](https://docs.scaffoldeth.io/hooks/)**: Collection of React hooks wrapper around [wagmi](https://wagmi.sh/) to simplify interactions with smart contracts with typescript autocompletion.
-- 🧱 [**Components**](https://docs.scaffoldeth.io/components/): Collection of common web3 components to quickly build your frontend.
-- 🔥 **Burner Wallet & Local Faucet**: Quickly test your application with a burner wallet and local faucet.
-- 🔐 **Integration with Wallet Providers**: Connect to different wallet providers and interact with the Ethereum network.
+`beginWithdrawal` gets 50% extra gas. Wallet estimates ran out of gas in fork tests.
 
-![Debug Contracts tab](https://github.com/scaffold-eth/scaffold-eth-2/assets/55535804/b237af0c-5027-4849-a5c1-2e31495cccb1)
+## Run it on a fork
 
-## Requirements
-
-Before you begin, you need to install the following tools:
-
-- [Node (>= v22.13.0)](https://nodejs.org/en/download/)
-- Yarn ([v1](https://classic.yarnpkg.com/en/docs/install/) or [v2+](https://yarnpkg.com/getting-started/install))
-- [Git](https://git-scm.com/downloads)
-
-## Quickstart
-
-To get started with Scaffold-ETH 2, follow the steps below:
-
-1. Install dependencies if it was skipped in CLI:
-
-```
-cd my-dapp-example
-yarn install
-```
-2. Start your NextJS app:
-
-```
-yarn start
+```bash
+anvil --fork-url <your mainnet RPC> --port 8599 --chain-id 1
+echo 'RPC_URL=http://127.0.0.1:8599' > packages/nextjs/.env.local
+yarn install && yarn start
 ```
 
-Visit your app on: `http://localhost:3000`. You can interact with your smart contract using the `Debug Contracts` page. You can tweak the app config in `packages/nextjs/scaffold.config.ts`.
+Point your test wallet at the fork too, or it will send real transactions.
 
+## Deploy
 
-## Documentation
+`ALCHEMY_API_KEY` is set on the Vercel project. The browser never sees it; reads go through `/api/rpc`.
 
-Visit our [docs](https://docs.scaffoldeth.io) to learn how to start building with Scaffold-ETH 2.
+```bash
+yarn next:build
+yarn vercel --prod --yes --project fold-token
+```
 
-To know more about its features, check out our [website](https://scaffoldeth.io).
+After deploying, load the site and buy a very small amount to check it end to end.
 
-## Contributing to Scaffold-ETH 2
+## Trust
 
-We welcome contributions to Scaffold-ETH 2!
-
-Please see [CONTRIBUTING.MD](https://github.com/scaffold-eth/scaffold-eth-2/blob/main/CONTRIBUTING.md) for more information and guidelines for contributing to Scaffold-ETH 2.
+- **Who can block you:** Vercel or Alchemy could take this page down. The contracts still work from Etherscan or the Interfold app.
+- **Open:** all code is here. Run it yourself with your own node.
+- **Privacy:** the server and Alchemy see addresses you look up. GeckoTerminal sees only our server.
+- **Funds:** this app never holds funds and adds no fee. Interfold's contracts are upgradeable by their owners.

@@ -1,76 +1,33 @@
-import Link from "next/link";
-import { useFetchNativeCurrencyPrice } from "@scaffold-ui/hooks";
-import { hardhat } from "viem/chains";
-import { CurrencyDollarIcon, HeartIcon, MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import { SwitchTheme } from "~~/components/SwitchTheme";
-import { BuidlGuidlLogo } from "~~/components/assets/BuidlGuidlLogo";
-import { Faucet } from "~~/components/scaffold-eth";
-import { useTargetNetwork } from "~~/hooks/scaffold-eth/useTargetNetwork";
+import externalContracts from "~~/contracts/externalContracts";
 
-/**
- * Site footer
- */
-export const Footer = () => {
-  const { targetNetwork } = useTargetNetwork();
-  const isLocalNetwork = targetNetwork.id === hardhat.id;
-  const { price: nativeCurrencyPrice } = useFetchNativeCurrencyPrice();
+const c = externalContracts[1];
+const links = [
+  ["FOLD token", c.FOLD.address],
+  ["Vote locks", c.VotingEscrow.address],
+  ["Uniswap router", c.UniversalRouter.address],
+];
 
-  return (
-    <div className="min-h-0 py-5 px-1 mb-11 lg:mb-0">
-      <div className="fixed flex justify-between items-center w-full z-10 p-4 bottom-0 left-0 pointer-events-none">
-        <div className="flex flex-col md:flex-row gap-2 pointer-events-auto">
-          {nativeCurrencyPrice > 0 && (
-            <div>
-              <div className="btn btn-primary btn-sm font-normal gap-1 cursor-auto">
-                <CurrencyDollarIcon className="h-4 w-4" />
-                <span>{nativeCurrencyPrice.toFixed(2)}</span>
-              </div>
-            </div>
-          )}
-          {isLocalNetwork && (
-            <>
-              <Faucet />
-              <Link href="/blockexplorer" className="btn btn-primary btn-sm font-normal gap-1">
-                <MagnifyingGlassIcon className="h-4 w-4" />
-                <span>Block Explorer</span>
-              </Link>
-            </>
-          )}
-        </div>
-        <SwitchTheme className={`pointer-events-auto ${isLocalNetwork ? "self-end md:self-auto" : ""}`} />
-      </div>
-      <div className="w-full">
-        <div className="menu menu-horizontal w-full">
-          <div className="flex justify-center items-center gap-2 text-sm w-full">
-            <div className="text-center">
-              <a href="https://github.com/scaffold-eth/se-2" target="_blank" rel="noreferrer" className="link">
-                Fork me
-              </a>
-            </div>
-            <span>·</span>
-            <div className="flex justify-center items-center gap-2">
-              <p className="m-0 text-center">
-                Built with <HeartIcon className="inline-block h-4 w-4" /> at
-              </p>
-              <a
-                className="flex justify-center items-center gap-1"
-                href="https://buidlguidl.com/"
-                target="_blank"
-                rel="noreferrer"
-              >
-                <BuidlGuidlLogo className="w-3 h-5 pb-1" />
-                <span className="link">BuidlGuidl</span>
-              </a>
-            </div>
-            <span>·</span>
-            <div className="text-center">
-              <a href="https://t.me/joinchat/KByvmRe5wkR-8F_zz6AjpA" target="_blank" rel="noreferrer" className="link">
-                Support
-              </a>
-            </div>
-          </div>
-        </div>
+export const Footer = () => (
+  <footer className="border-t border-line">
+    <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm text-muted sm:px-6">
+      <p className="m-0">
+        Independent tool, not run by Interfold. No added fees. Trades use Uniswap. Chart from GeckoTerminal.
+      </p>
+      <div className="flex flex-wrap items-center gap-4">
+        {links.map(([label, address]) => (
+          <a
+            key={label}
+            className="link"
+            href={`https://etherscan.io/address/${address}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {label}
+          </a>
+        ))}
+        <SwitchTheme />
       </div>
     </div>
-  );
-};
+  </footer>
+);
