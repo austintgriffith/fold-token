@@ -4,12 +4,12 @@ const productionHost = (
   process.env.NEXT_PUBLIC_PRODUCTION_URL?.trim() || process.env.VERCEL_PROJECT_PRODUCTION_URL
 )?.replace(/^https?:\/\//i, "");
 const baseUrl = productionHost ? `https://${productionHost}` : `http://localhost:${process.env.PORT || 3000}`;
-const titleTemplate = "%s | FOLD desk";
+const titleTemplate = "%s | $FOLD token";
 
 export const getMetadata = ({
   title,
   description,
-  imageRelativePath = "/og.png",
+  imageRelativePath = "/og-fold.png",
 }: {
   title: string;
   description: string;
@@ -31,6 +31,9 @@ export const getMetadata = ({
       images: [
         {
           url: imageRelativePath,
+          width: 1200,
+          height: 630,
+          alt: "$FOLD token",
         },
       ],
     },
@@ -46,8 +49,8 @@ export const getMetadata = ({
     icons: {
       icon: [
         {
-          url: "/logo.svg",
-          type: "image/svg+xml",
+          url: "/logo.png",
+          type: "image/png",
         },
       ],
     },

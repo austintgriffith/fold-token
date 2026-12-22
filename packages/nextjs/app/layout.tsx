@@ -9,7 +9,7 @@ import { getMetadata } from "~~/utils/scaffold-eth/getMetadata";
 const font = Instrument_Sans({ subsets: ["latin"] });
 
 export const metadata = getMetadata({
-  title: "FOLD desk: price, trade, unlock",
+  title: "$FOLD token: price, trade, unlock",
   description: "See the FOLD price, buy and sell, and unlock and claim what you hold.",
 });
 

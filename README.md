@@ -1,4 +1,4 @@
-# FOLD desk
+# $FOLD token
 
 Price, buy, sell, unlock and claim FOLD. Live at https://fold-token.vercel.app
 
