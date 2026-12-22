@@ -1,8 +1,8 @@
-import { type Address, createPublicClient, formatEther, getAddress, http, isAddress } from "viem";
+import { type Address, createPublicClient, formatEther, getAddress, isAddress } from "viem";
 import { mainnet } from "viem/chains";
 import externalContracts from "~~/contracts/externalContracts";
 import { overLimit, tooMany } from "~~/utils/fold/limit";
-import { serverRpcUrl } from "~~/utils/fold/server";
+import { serverTransport } from "~~/utils/fold/server";
 import type { Position } from "~~/utils/fold/types";
 
 const { FOLD, BondingRegistry, VotingEscrow, ExitQueue } = externalContracts[1];
@@ -13,7 +13,7 @@ export async function GET(req: Request) {
   if (!isAddress(param, { strict: false })) return Response.json({ error: "Not an address" }, { status: 400 });
   const a: Address = getAddress(param);
   try {
-    const client = createPublicClient({ chain: mainnet, transport: http(serverRpcUrl(), { timeout: 12_000 }) });
+    const client = createPublicClient({ chain: mainnet, transport: serverTransport({ timeout: 12_000 }) });
     const opts = { allowFailure: false, batchSize: 0 } as const;
     const [balance, sellable, lockCount, tge, bonded, owned, lastId, cooldown] = await client.multicall({
       ...opts,

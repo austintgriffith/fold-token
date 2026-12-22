@@ -1,7 +1,7 @@
-import { type PublicClient, createPublicClient, http, zeroAddress } from "viem";
+import { type PublicClient, createPublicClient, zeroAddress } from "viem";
 import { mainnet } from "viem/chains";
 import externalContracts from "~~/contracts/externalContracts";
-import { serverRpcUrl } from "~~/utils/fold/server";
+import { serverTransport } from "~~/utils/fold/server";
 
 const { NodeRegistry, BondingRegistry, Interfold } = externalContracts[1];
 /** Before any Interfold contract that emits events we read. */
@@ -10,7 +10,7 @@ export const FIRST_BLOCK = 25_786_000n;
 export const networkClient = () =>
   createPublicClient({
     chain: mainnet,
-    transport: http(serverRpcUrl(), { timeout: 20_000, retryCount: 4 }),
+    transport: serverTransport({ timeout: 20_000, retryCount: 4 }),
   }) as PublicClient;
 
 /** Everyone who ever ran a node, with their state now. */

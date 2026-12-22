@@ -76,11 +76,13 @@ Set `RPC_URL=http://127.0.0.1:8599` in `.env.local`, and point a test wallet at 
 yarn workspace @se-2/nextjs test
 ```
 
-Covers range maths, spending limits, transaction encoding, fee replay and proposal links.
+Covers range maths, spending limits, transaction encoding, fee replay, proposal links and the RPC backup.
 
 ## Deploy
 
 Set `ALCHEMY_API_KEY` in your Vercel project, then run `yarn vercel --prod`. The browser never sees the key, because reads go through `/api/rpc`.
+
+Reads use the [BuidlGuidl RPC](https://mainnet.rpc.buidlguidl.com), and move to Alchemy if it is down or busy. Event searches always use Alchemy, because BuidlGuidl allows 10,000 blocks at a time.
 
 Visitors share your Alchemy quota. The built-in limit is per server and easy to get around, so set a spending cap in Alchemy too.
 

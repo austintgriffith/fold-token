@@ -1,9 +1,9 @@
-import { createPublicClient, http, parseAbiItem } from "viem";
+import { createPublicClient, parseAbiItem } from "viem";
 import { mainnet } from "viem/chains";
 import externalContracts from "~~/contracts/externalContracts";
 import { overLimit, refuseQuery, tooMany } from "~~/utils/fold/limit";
 import { POOLS, joinTrades, x96ToS } from "~~/utils/fold/liquidity";
-import { serverRpcUrl } from "~~/utils/fold/server";
+import { serverTransport } from "~~/utils/fold/server";
 import type { Pool, PoolName } from "~~/utils/fold/types";
 
 export const maxDuration = 60;
@@ -29,7 +29,7 @@ const gecko = async (path: string) => {
 const client = (batch = true) =>
   createPublicClient({
     chain: mainnet,
-    transport: http(serverRpcUrl(), {
+    transport: serverTransport({
       batch: batch && { batchSize: 40 },
       timeout: 20_000,
       retryCount: 6,
@@ -117,7 +117,8 @@ export async function GET(req: Request) {
   if (overLimit(req, "shared", 30)) return tooMany();
   try {
     const c = client();
-    const last = await c.getBlockNumber({ cacheTime: 0 });
+    // Two back, because reads and event searches go to different nodes and one can be a block behind.
+    const last = (await c.getBlockNumber({ cacheTime: 0 })) - 2n;
     const blocks = Array.from({ length: SAMPLES + 1 }, (_, i) => last - BigInt(SAMPLES - i) * STEP);
     const [rows, depth, paths, stats, days] = await Promise.all([
       Promise.all(

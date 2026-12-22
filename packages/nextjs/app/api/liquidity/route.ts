@@ -1,9 +1,9 @@
-import { type Address, createPublicClient, getAddress, http, isAddress, pad, parseAbiItem, toHex } from "viem";
+import { type Address, createPublicClient, getAddress, isAddress, pad, parseAbiItem, toHex } from "viem";
 import { mainnet } from "viem/chains";
 import externalContracts from "~~/contracts/externalContracts";
 import { overLimit, tooMany } from "~~/utils/fold/limit";
 import { POOLS } from "~~/utils/fold/liquidity";
-import { serverRpcUrl } from "~~/utils/fold/server";
+import { serverTransport } from "~~/utils/fold/server";
 import type { LpPosition, PoolName } from "~~/utils/fold/types";
 
 const { PositionManager, StateView } = externalContracts[1];
@@ -17,7 +17,7 @@ export async function GET(req: Request) {
   if (!isAddress(param, { strict: false })) return Response.json({ error: "Not an address" }, { status: 400 });
   const owner: Address = getAddress(param);
   try {
-    const c = createPublicClient({ chain: mainnet, transport: http(serverRpcUrl(), { timeout: 20_000 }) });
+    const c = createPublicClient({ chain: mainnet, transport: serverTransport({ timeout: 20_000 }) });
     const received = await c.getLogs({
       address: PositionManager.address,
       event: parseAbiItem("event Transfer(address indexed from, address indexed to, uint256 indexed id)"),
