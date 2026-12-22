@@ -3,10 +3,10 @@
 import { ActionButton } from "./ActionButton";
 import { formatEther, parseEther } from "viem";
 import { useAccount, useBalance } from "wagmi";
-import { ETH_GAS_RESERVE, type Target, planAdd, type useLiquidity } from "~~/hooks/fold/useLiquidity";
+import { ETH_GAS_RESERVE, type useLiquidity } from "~~/hooks/fold/useLiquidity";
 import { useScaffoldReadContract } from "~~/hooks/scaffold-eth";
 import { toNumber, tokens, fold as wholeFold, wholeUsd } from "~~/utils/fold/format";
-import type { Moves } from "~~/utils/fold/liquidity";
+import { type Moves, type Target, planAdd } from "~~/utils/fold/liquidity";
 import type { Pool } from "~~/utils/fold/types";
 
 export type Amount = { token: "USD" | "FOLD" | "QUOTE"; text: string };
@@ -57,15 +57,17 @@ export const LiquidityForm = (props: Props) => {
 
   const label = !target.amount
     ? "Enter an amount"
-    : !ready
-      ? "Getting price…"
-      : shortFold
-        ? "Not enough free FOLD"
-        : shortEth
-          ? "Not enough ETH"
-          : needsApproval
-            ? "Approve FOLD"
-            : "Add liquidity";
+    : isEth && !plan
+      ? "Try a wider range"
+      : !ready
+        ? "Getting price…"
+        : shortFold
+          ? "Not enough free FOLD"
+          : shortEth
+            ? "Not enough ETH"
+            : needsApproval
+              ? "Approve FOLD"
+              : "Add liquidity";
 
   const field = (token: "FOLD" | "QUOTE", symbol: string, value: number, needed: boolean, free?: React.ReactNode) => (
     <div className={`py-4 ${needed ? "" : "opacity-40"}`}>
@@ -141,14 +143,21 @@ export const LiquidityForm = (props: Props) => {
             onClick={async () => {
               if (!ready) return;
               if (needsApproval) await approve(plan.foldMax);
-              else await add(target, freeFold, moves);
+              else await add(plan);
             }}
           >
             {label}
           </ActionButton>
-          {ready && !shortEth && !shortFold && plan.ethMax > 0n && (
+          {ready && !shortEth && !shortFold && (
             <p className="mb-0 mt-3 text-sm text-muted">
-              Sends up to {tokens(toNumber(plan.ethMax))} ETH. Extra comes back.
+              Spends at most{" "}
+              {[
+                plan.foldMax && `${tokens(toNumber(plan.foldMax))} FOLD`,
+                plan.ethMax && `${tokens(toNumber(plan.ethMax))} ETH`,
+              ]
+                .filter(Boolean)
+                .join(" and ")}
+              .
             </p>
           )}
         </>

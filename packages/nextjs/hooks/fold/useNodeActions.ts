@@ -4,6 +4,7 @@ import { zeroAddress } from "viem";
 import { useAccount, usePublicClient } from "wagmi";
 import externalContracts from "~~/contracts/externalContracts";
 import { useScaffoldWriteContract } from "~~/hooks/scaffold-eth";
+import { loud } from "~~/utils/fold/loud";
 
 const { FOLD, LockVotes, SUSDS, TicketToken, VotingEscrow } = externalContracts[1];
 const MAX = 2n ** 256n - 1n;
@@ -44,11 +45,13 @@ export const useNodeActions = () => {
   const addTickets = (operator: string, cost: bigint) =>
     run(`tickets-${operator}`, "Checking…", async say => {
       if (!address || !publicClient) return;
-      const allowed = await publicClient.readContract({
-        ...SUSDS,
-        functionName: "allowance",
-        args: [address, TicketToken.address],
-      });
+      const allowed = await loud(
+        publicClient.readContract({
+          ...SUSDS,
+          functionName: "allowance",
+          args: [address, TicketToken.address],
+        }),
+      );
       if (allowed < cost) {
         say("Approving…");
         await susds.writeContractAsync({ functionName: "approve", args: [TicketToken.address, cost] });
@@ -71,17 +74,19 @@ export const useNodeActions = () => {
   const lockToVote = (amount: bigint) =>
     run("lock", "Checking…", async say => {
       if (!address || !publicClient) return;
-      const [allowed, delegate] = await Promise.all([
-        publicClient.readContract({ ...FOLD, functionName: "allowance", args: [address, VotingEscrow.address] }),
-        publicClient.readContract({ ...LockVotes, functionName: "delegates", args: [address] }),
-      ]);
+      const [allowed, delegate] = await loud(
+        Promise.all([
+          publicClient.readContract({ ...FOLD, functionName: "allowance", args: [address, VotingEscrow.address] }),
+          publicClient.readContract({ ...LockVotes, functionName: "delegates", args: [address] }),
+        ]),
+      );
       if (allowed < amount) {
         say("Approving…");
         await foldToken.writeContractAsync({ functionName: "approve", args: [VotingEscrow.address, amount] });
       }
       say("Locking…");
       const call = { functionName: "createLock", args: [amount] } as const;
-      const gas = await publicClient.estimateContractGas({ ...VotingEscrow, ...call, account: address });
+      const gas = await loud(publicClient.estimateContractGas({ ...VotingEscrow, ...call, account: address }));
       await escrow.writeContractAsync({ ...call, gas: (gas * 3n) / 2n });
       if (delegate === zeroAddress) await countMyVotes(say);
     });

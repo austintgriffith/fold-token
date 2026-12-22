@@ -10,6 +10,7 @@
     "format": "prettier --write . '!(node_modules|.next)/**/*'",
     "serve": "next start",
     "start": "next dev",
+    "test": "vitest run",
     "vercel": "node scripts/vercel.mjs",
     "vercel:yolo": "node scripts/vercel.mjs deploy --build-env NEXT_PUBLIC_IGNORE_BUILD_ERROR=true",
     "ipfs": "node scripts/ipfs.mjs",
@@ -55,6 +56,8 @@
     "tailwindcss": "4.3.3",
     "type-fest": "~5.10.0",
     "typescript": "~6.0.3",
-    "vercel": "~62.2.0"
+    "vercel": "~62.2.0",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
   }
 }

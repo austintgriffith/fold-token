@@ -24,7 +24,7 @@ Built with Scaffold-ETH 2. It deploys no contracts. It uses the live FOLD, Inter
 
 `beginWithdrawal` gets 50% extra gas. Wallet estimates ran out of gas in fork tests.
 
-Add and remove fail, and spend nothing but gas, if the price moves more than 1% first.
+Add sends the plan on screen: that range, and at most the FOLD and ETH shown under the button. The token you typed can go at most 5% over. If the price moves so that it would cost more, it fails and spends only gas. Remove fails if you would get less than at a price 1% away. These limits are on amounts, not on price: a range on one side of the price can still go through after a bigger move, for the same amounts.
 
 "Would have made" replays every trade in the pool over the last 30 days, and counts how your money would have split the fees further. See `replay` in `packages/nextjs/utils/fold/liquidity.ts`.
 
@@ -37,6 +37,10 @@ yarn install && yarn start
 ```
 
 Point your test wallet at the fork too, or it will send real transactions.
+
+## Tests
+
+`yarn workspace @se-2/nextjs test` checks the range maths, spending limits, transaction encoding and fee replay.
 
 ## Deploy
 
@@ -53,5 +57,6 @@ After deploying, load the site and buy a very small amount to check it end to en
 
 - **Who can block you:** Vercel or Alchemy could take this page down. The contracts still work from Etherscan or the Interfold app.
 - **Open:** all code is here. Run it yourself with your own node.
+- **Limits:** each visitor gets a set number of reads a minute, counted per server. Set a spending cap in Alchemy too.
 - **Privacy:** the server and Alchemy see addresses you look up. GeckoTerminal sees only our server.
 - **Funds:** this app never holds funds and adds no fee. Interfold's contracts are upgradeable by their owners.

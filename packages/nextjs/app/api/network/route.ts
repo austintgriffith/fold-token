@@ -1,5 +1,7 @@
 import { formatEther, hexToString } from "viem";
 import externalContracts from "~~/contracts/externalContracts";
+import { overLimit, refuseQuery, tooMany } from "~~/utils/fold/limit";
+import { metadataUrl, phaseOf } from "~~/utils/fold/metadata";
 import { FIRST_BLOCK, networkClient, readJobIds, readNodes } from "~~/utils/fold/network";
 import type { Job, Network, Proposal } from "~~/utils/fold/types";
 
@@ -36,12 +38,15 @@ const readJobs = async (c: Client): Promise<Job[]> => {
 
 const readMetadata = async (uri: string) => {
   try {
-    const res = await fetch(uri.replace("ipfs://", "https://gateway.pinata.cloud/ipfs/"), {
+    const url = metadataUrl(uri);
+    if (!url) throw new Error("Not an IPFS link");
+    const res = await fetch(url, {
+      redirect: "error",
       next: { revalidate: 604_800 },
       signal: AbortSignal.timeout(8_000),
     });
     const { title, summary } = await res.json();
-    return { title: String(title), summary: String(summary ?? "") };
+    return { title: String(title).slice(0, 200), summary: String(summary ?? "").slice(0, 500) };
   } catch {
     return { title: "Proposal", summary: "" };
   }
@@ -66,12 +71,14 @@ const readProposals = async (c: Client): Promise<Proposal[]> => {
         ? await c.readContract({ ...SecretBallot, functionName: "getProposal", args: [ballotId] })
         : undefined;
       const endsAt = Number(ballot?.parameters.endDate ?? args.endDate);
+      const startsAt = Number(ballot?.parameters.startDate ?? args.startDate);
       return {
         id: id.toString(),
         ...text,
         state,
+        startsAt,
         endsAt,
-        open: state === 0 && endsAt * 1000 > Date.now(),
+        phase: phaseOf(state, startsAt, endsAt, Date.now() / 1000),
         tally: ballot?.tally.counts.map(Number) ?? [],
         snapshot: Number(ballot?.parameters.snapshotBlock ?? 0n),
       };
@@ -80,7 +87,10 @@ const readProposals = async (c: Client): Promise<Proposal[]> => {
   return all.reverse();
 };
 
-export async function GET() {
+export async function GET(req: Request) {
+  const refused = refuseQuery(req);
+  if (refused) return refused;
+  if (overLimit(req, "shared", 30)) return tooMany();
   try {
     const c = networkClient();
     const [nodes, jobs, proposals, [bonded, voteLocked, requiredBond, ticketPrice]] = await Promise.all([

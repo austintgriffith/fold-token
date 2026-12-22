@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAccount, usePublicClient, useSignTypedData } from "wagmi";
 import externalContracts from "~~/contracts/externalContracts";
 import { useScaffoldReadContract, useScaffoldWriteContract } from "~~/hooks/scaffold-eth";
+import { loud } from "~~/utils/fold/loud";
 import {
   COMMAND_PERMIT_AND_SWAP,
   COMMAND_SWAP,
@@ -13,7 +14,6 @@ import {
   encodeSwap,
   permitTypedData,
 } from "~~/utils/fold/swap";
-import { getParsedError, notification } from "~~/utils/scaffold-eth";
 
 const { FOLD, Permit2 } = externalContracts[1];
 
@@ -78,21 +78,20 @@ export const useSwap = (buy: boolean, amountIn: bigint) => {
     try {
       setBusy(buy ? "Buying…" : "Selling…");
       const minOut = (amountOut * BigInt(Math.round((100 - slippagePct) * 100))) / 10_000n;
-      const deadline = (await publicClient.getBlock()).timestamp + 1200n;
+      const deadline = (await loud(publicClient.getBlock())).timestamp + 1200n;
       let commands: `0x${string}` = COMMAND_SWAP;
       const inputs = [encodeSwap(buy, amountIn, minOut)];
       if (!buy) {
-        const [, , nonce] = await publicClient.readContract({
-          ...Permit2,
-          functionName: "allowance",
-          args: [address, FOLD.address, ROUTER],
-        });
+        const [, , nonce] = await loud(
+          publicClient.readContract({
+            ...Permit2,
+            functionName: "allowance",
+            args: [address, FOLD.address, ROUTER],
+          }),
+        );
         const permit = permitTypedData(amountIn, nonce, deadline);
         setBusy("Sign in your wallet…");
-        const signature = await signTypedDataAsync(permit).catch(e => {
-          notification.error(getParsedError(e));
-          throw e;
-        });
+        const signature = await loud(signTypedDataAsync(permit));
         inputs.unshift(encodePermit(permit.message, signature));
         commands = COMMAND_PERMIT_AND_SWAP;
         setBusy("Selling…");

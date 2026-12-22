@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAccount, usePublicClient } from "wagmi";
 import externalContracts from "~~/contracts/externalContracts";
 import { useScaffoldWriteContract } from "~~/hooks/scaffold-eth";
+import { loud } from "~~/utils/fold/loud";
 import type { VoteLock } from "~~/utils/fold/types";
 
 const { VotingEscrow, LockNFT } = externalContracts[1];
@@ -31,11 +32,13 @@ export const useVoteLocks = () => {
     run(async () => {
       if (!address || !publicClient) return;
       setBusy("Checking…");
-      const approved = await publicClient.readContract({
-        ...LockNFT,
-        functionName: "isApprovedForAll",
-        args: [address, VotingEscrow.address],
-      });
+      const approved = await loud(
+        publicClient.readContract({
+          ...LockNFT,
+          functionName: "isApprovedForAll",
+          args: [address, VotingEscrow.address],
+        }),
+      );
       if (!approved) {
         setBusy("Approving…");
         await nft.writeContractAsync({ functionName: "setApprovalForAll", args: [VotingEscrow.address, true] });
@@ -46,7 +49,9 @@ export const useVoteLocks = () => {
         const args = [BigInt(lock.id)] as const;
         // This call costs more or less gas depending on the block it lands in. Plain wallet estimates ran out of gas
         // in fork tests, so allow 50% extra. Unused gas is not charged.
-        const gas = await publicClient.estimateContractGas({ ...VotingEscrow, functionName, args, account: address });
+        const gas = await loud(
+          publicClient.estimateContractGas({ ...VotingEscrow, functionName, args, account: address }),
+        );
         await escrow.writeContractAsync({ functionName, args, gas: (gas * 3n) / 2n });
       }
     });
@@ -63,7 +68,7 @@ export const useVoteLocks = () => {
       if (!address || !publicClient) return;
       setBusy(`relock-${id}`);
       const call = { functionName: "cancelWithdrawalRequest", args: [BigInt(id)] } as const;
-      const gas = await publicClient.estimateContractGas({ ...VotingEscrow, ...call, account: address });
+      const gas = await loud(publicClient.estimateContractGas({ ...VotingEscrow, ...call, account: address }));
       await escrow.writeContractAsync({ ...call, gas: (gas * 3n) / 2n });
     });
 

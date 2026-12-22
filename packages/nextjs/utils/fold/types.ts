@@ -75,8 +75,9 @@ export type Proposal = {
   summary: string;
   /** Aragon: 0 active, 1 canceled, 2 executed, 3 ready to advance, 4 expired. */
   state: number;
+  startsAt: number;
   endsAt: number;
-  open: boolean;
+  phase: "soon" | "open" | "closed";
   /** Yes, no, abstain. Only shares are meaningful. */
   tally: number[];
   /** Timestamp that voting power is read at. */

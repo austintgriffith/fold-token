@@ -1,7 +1,8 @@
 import { createPublicClient, http, parseAbiItem } from "viem";
 import { mainnet } from "viem/chains";
 import externalContracts from "~~/contracts/externalContracts";
-import { POOLS, x96ToS } from "~~/utils/fold/liquidity";
+import { overLimit, refuseQuery, tooMany } from "~~/utils/fold/limit";
+import { POOLS, joinTrades, x96ToS } from "~~/utils/fold/liquidity";
 import { serverRpcUrl } from "~~/utils/fold/server";
 import type { Pool, PoolName } from "~~/utils/fold/types";
 
@@ -42,7 +43,7 @@ const SWAP = parseAbiItem(
 );
 const CHUNKS = 6n;
 
-/** Every trade since `from`, with runs in the same direction joined up. */
+/** Every trade since `from`. */
 const readPath = async (c: ReturnType<typeof client>, id: `0x${string}`, from: bigint, to: bigint) => {
   const size = (to - from) / CHUNKS + 1n;
   const logs = await Promise.all(
@@ -59,20 +60,9 @@ const readPath = async (c: ReturnType<typeof client>, id: `0x${string}`, from: b
       });
     }),
   );
-  const path = { s: [] as number[], liquidity: [] as number[] };
-  for (const { args } of logs.flat()) {
-    const s = Number(x96ToS(args.sqrtPriceX96).toPrecision(7));
-    const liquidity = Number(Number(args.liquidity).toPrecision(3));
-    const n = path.s.length;
-    if (n > 1 && s > path.s[n - 1] === path.s[n - 1] > path.s[n - 2]) {
-      path.s[n - 1] = s;
-      path.liquidity[n - 1] = liquidity;
-    } else {
-      path.s.push(s);
-      path.liquidity.push(liquidity);
-    }
-  }
-  return path;
+  return joinTrades(
+    logs.flat().map(({ args }) => ({ s: x96ToS(args.sqrtPriceX96), liquidity: Number(args.liquidity) })),
+  );
 };
 
 /** Liquidity steps up or down at each used tick. Walk them outward from the current price. */
@@ -121,7 +111,10 @@ const readDepth = async (c: ReturnType<typeof client>, id: `0x${string}`) => {
   return ticks.slice(0, -1).map((t, i) => ({ from: t, to: ticks[i + 1], liquidity: Number(above[i]) }));
 };
 
-export async function GET() {
+export async function GET(req: Request) {
+  const refused = refuseQuery(req);
+  if (refused) return refused;
+  if (overLimit(req, "shared", 30)) return tooMany();
   try {
     const c = client();
     const last = await c.getBlockNumber({ cacheTime: 0 });

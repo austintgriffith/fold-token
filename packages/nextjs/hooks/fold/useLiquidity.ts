@@ -5,47 +5,22 @@ import { useAccount, usePublicClient, useSignTypedData } from "wagmi";
 import externalContracts from "~~/contracts/externalContracts";
 import { useScaffoldReadContract, useScaffoldWriteContract } from "~~/hooks/scaffold-eth";
 import {
-  type Moves,
+  DOWN,
   POOLS,
+  type Plan,
+  UP,
   amountsAt,
   encodeCollect,
   encodeMint,
   encodeRemove,
   tickToS,
-  ticksFor,
   x96ToS,
 } from "~~/utils/fold/liquidity";
+import { loud } from "~~/utils/fold/loud";
 import { PERMIT2, permitTypedData } from "~~/utils/fold/swap";
 import type { LpPosition } from "~~/utils/fold/types";
-import { getParsedError, notification } from "~~/utils/scaffold-eth";
 
 const { FOLD, Permit2, PositionManager, StateView } = externalContracts[1];
-// The price may move this much while the transaction waits. Past that it fails and nothing is spent.
-const DRIFT = 0.01;
-const up = 1 + DRIFT / 2; // on s, the square root of the price
-const down = 1 - DRIFT / 2;
-
-export type Target = { token: "FOLD" | "ETH"; amount: bigint };
-
-/** The FOLD/ETH position that uses `target` at today's price, and the most it may cost if the price drifts. */
-export const planAdd = (target: Target, foldBalance: bigint, s: number, moves: Moves) => {
-  const ticks = ticksFor(s, moves);
-  const [lower, upper] = [tickToS(ticks.lower), tickToS(ticks.upper)];
-  const [ethPer, foldPer] = amountsAt(1, s, lower, upper);
-  // A hair under, so rounding never asks for more than was typed.
-  const liquidity = (Number(target.amount) / (target.token === "FOLD" ? foldPer : ethPer)) * (1 - 1e-9);
-  const big = (n: number) => BigInt(Math.ceil(n));
-  const fold = big(foldPer * liquidity);
-  const foldMax = fold && big(amountsAt(liquidity, s * up, lower, upper)[1] * (1 + 1e-9));
-  return {
-    ticks,
-    liquidity: BigInt(Math.floor(liquidity)),
-    fold,
-    ethMax: big(amountsAt(liquidity, s * down, lower, upper)[0] * (1 + 1e-9)),
-    foldMax: foldMax > foldBalance && fold <= foldBalance ? foldBalance : foldMax,
-  };
-};
-
 export const useLiquidity = () => {
   const { address } = useAccount();
   const publicClient = usePublicClient({ chainId: 1 });
@@ -75,9 +50,11 @@ export const useLiquidity = () => {
     }
   };
 
-  const deadline = async () => (await publicClient!.getBlock()).timestamp + 1200n;
+  const deadline = async () => (await loud(publicClient!.getBlock())).timestamp + 1200n;
   const price = async (pool: keyof typeof POOLS) =>
-    x96ToS((await publicClient!.readContract({ ...StateView, functionName: "getSlot0", args: [POOLS[pool].id] }))[0]);
+    x96ToS(
+      (await loud(publicClient!.readContract({ ...StateView, functionName: "getSlot0", args: [POOLS[pool].id] })))[0],
+    );
 
   /** A little extra, so a small price move does not ask for a second approval. Permit2 still needs a signature to spend. */
   const approve = (amount: bigint) =>
@@ -86,19 +63,20 @@ export const useLiquidity = () => {
       await allowance.refetch();
     });
 
-  const add = (target: Target, foldBalance: bigint, moves: Moves) =>
+  /** Sends exactly the plan on screen. If the price has left its limits, the transaction fails. */
+  const add = (plan: Plan) =>
     run("Adding…", async () => {
       if (!address || !publicClient) return;
-      const [until, s, [, , nonce]] = await Promise.all([
+      const [until, [, , nonce]] = await Promise.all([
         deadline(),
-        price("ETH"),
-        publicClient.readContract({
-          ...Permit2,
-          functionName: "allowance",
-          args: [address, FOLD.address, PositionManager.address],
-        }),
+        loud(
+          publicClient.readContract({
+            ...Permit2,
+            functionName: "allowance",
+            args: [address, FOLD.address, PositionManager.address],
+          }),
+        ),
       ]);
-      const plan = planAdd(target, foldBalance, s, moves);
       const calls: Hex[] = [
         encodeFunctionData({
           abi: PositionManager.abi,
@@ -109,10 +87,7 @@ export const useLiquidity = () => {
       if (plan.foldMax) {
         const permit = permitTypedData(plan.foldMax, nonce, until, PositionManager.address);
         setBusy("Sign in your wallet…");
-        const signature = await signTypedDataAsync(permit).catch(e => {
-          notification.error(getParsedError(e));
-          throw e;
-        });
+        const signature = await loud(signTypedDataAsync(permit));
         setBusy("Adding…");
         calls.unshift(
           encodeFunctionData({
@@ -146,8 +121,8 @@ export const useLiquidity = () => {
           encodeRemove(
             p.pool,
             BigInt(p.id),
-            least(amountsAt(Number(p.liquidity), s * up, lower, upper)[0]),
-            least(amountsAt(Number(p.liquidity), s * down, lower, upper)[1]),
+            least(amountsAt(Number(p.liquidity), s * UP, lower, upper)[0]),
+            least(amountsAt(Number(p.liquidity), s * DOWN, lower, upper)[1]),
             address,
           ),
           await deadline(),

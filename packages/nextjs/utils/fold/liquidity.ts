@@ -42,10 +42,13 @@ export const ticksFor = (s: number, { down, up }: Moves): Ticks => {
   const now = toTick(s);
   const below = Math.floor(now / SPACING) * SPACING;
   const above = below + SPACING;
+  // Sitting on a tick, one side would get no room and need none of that token. Step out one more.
+  const lowest = now - below < 1 ? below - SPACING : below;
+  const highest = above - now < 1 ? above + SPACING : above;
   const ticks = (move: number) => move / Math.log(1.0001);
   if (!down) return { lower: Math.min(snap(below - ticks(up)), below - SPACING), upper: below };
   if (!up) return { lower: above, upper: Math.max(snap(above + ticks(down)), above + SPACING) };
-  return { lower: Math.min(snap(now - ticks(up)), below), upper: Math.max(snap(now + ticks(down)), above) };
+  return { lower: Math.min(snap(now - ticks(up)), lowest), upper: Math.max(snap(now + ticks(down)), highest) };
 };
 
 /** Dollar price of FOLD at a pool price. */
@@ -54,6 +57,58 @@ export const foldUsdAt = (pool: Pool, s: number) =>
 
 export const poolUsd = (pool: Pool, [quote, fold]: [number, number], when: 0 | 1) =>
   (quote / 10 ** POOLS[pool.name].decimals) * pool.quoteUsd[when] + (fold / 1e18) * pool.foldUsd[when];
+
+// The most the price may move against the plan while the transaction waits.
+const DRIFT = 0.01;
+export const UP = 1 + DRIFT / 2; // on s, the square root of the price
+export const DOWN = 1 - DRIFT / 2;
+// The token you typed never goes more than this over what you typed.
+const OVER = 1.05;
+const MAX_UINT128 = 2 ** 128;
+
+export type Target = { token: "FOLD" | "ETH"; amount: bigint };
+export type Plan = { ticks: Ticks; liquidity: bigint; fold: bigint; ethMax: bigint; foldMax: bigint };
+
+/** The FOLD/ETH position that uses `target` at price `s`, and the most it may cost. Nothing if the range can't take it. */
+export const planAdd = (target: Target, foldBalance: bigint, s: number, moves: Moves): Plan | undefined => {
+  const ticks = ticksFor(s, moves);
+  const [lower, upper] = [tickToS(ticks.lower), tickToS(ticks.upper)];
+  const [ethPer, foldPer] = amountsAt(1, s, lower, upper);
+  const per = target.token === "FOLD" ? foldPer : ethPer;
+  // A hair under, so rounding never asks for more than was typed.
+  const liquidity = (Number(target.amount) / per) * (1 - 1e-9);
+  if (!(per > 0) || !(liquidity >= 1 && liquidity < MAX_UINT128)) return undefined;
+  const cap = (token: Target["token"], most: number) =>
+    BigInt(Math.ceil(token === target.token ? Math.min(most, Number(target.amount) * OVER) : most));
+  const fold = BigInt(Math.ceil(foldPer * liquidity));
+  const foldMax = fold && cap("FOLD", amountsAt(liquidity, s * UP, lower, upper)[1] * (1 + 1e-9));
+  return {
+    ticks,
+    liquidity: BigInt(Math.floor(liquidity)),
+    fold,
+    ethMax: cap("ETH", amountsAt(liquidity, s * DOWN, lower, upper)[0] * (1 + 1e-9)),
+    foldMax: foldMax > foldBalance && fold <= foldBalance ? foldBalance : foldMax,
+  };
+};
+
+type Path = Pool["history"]["path"];
+
+/** Joins trades that push the price the same way with the same liquidity. Smaller to send, same fees. */
+export const joinTrades = (trades: { s: number; liquidity: number }[]): Path => {
+  const path: Path = { s: [], liquidity: [] };
+  for (const t of trades) {
+    const s = Number(t.s.toPrecision(7));
+    const liquidity = Number(t.liquidity.toPrecision(3));
+    const n = path.s.length;
+    const sameWay = n > 1 && s > path.s[n - 1] === path.s[n - 1] > path.s[n - 2];
+    if (sameWay && liquidity === path.liquidity[n - 1]) path.s[n - 1] = s;
+    else {
+      path.s.push(s);
+      path.liquidity.push(liquidity);
+    }
+  }
+  return path;
+};
 
 const LP_FEE = 0.003;
 

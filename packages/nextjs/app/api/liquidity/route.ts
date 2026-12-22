@@ -1,6 +1,7 @@
 import { type Address, createPublicClient, getAddress, http, isAddress, pad, parseAbiItem, toHex } from "viem";
 import { mainnet } from "viem/chains";
 import externalContracts from "~~/contracts/externalContracts";
+import { overLimit, tooMany } from "~~/utils/fold/limit";
 import { POOLS } from "~~/utils/fold/liquidity";
 import { serverRpcUrl } from "~~/utils/fold/server";
 import type { LpPosition, PoolName } from "~~/utils/fold/types";
@@ -11,6 +12,7 @@ const mask = (1n << 256n) - 1n;
 
 /** Every FOLD/ETH and FOLD/USDC position this wallet holds in the two big pools. */
 export async function GET(req: Request) {
+  if (overLimit(req, "wallet", 60)) return tooMany();
   const param = new URL(req.url).searchParams.get("address") ?? "";
   if (!isAddress(param, { strict: false })) return Response.json({ error: "Not an address" }, { status: 400 });
   const owner: Address = getAddress(param);

@@ -1,3 +1,4 @@
+import { overLimit } from "~~/utils/fold/limit";
 import { serverRpcUrl } from "~~/utils/fold/server";
 
 // Lets the browser read Ethereum without seeing the RPC key. Only what this app needs, only from this site.
@@ -33,6 +34,7 @@ export async function POST(req: Request) {
   const calls = Array.isArray(body) ? body : [body];
   if (!calls.length || calls.length > 25 || !calls.every(c => ALLOWED.has(c?.method)))
     return refuse("Method not allowed", 403);
+  if (overLimit(req, "rpc", 3_000, calls.length)) return refuse("Too many requests", 429);
   try {
     const res = await fetch(serverRpcUrl(), {
       method: "POST",

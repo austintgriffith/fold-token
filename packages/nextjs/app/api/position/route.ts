@@ -1,12 +1,14 @@
 import { type Address, createPublicClient, formatEther, getAddress, http, isAddress } from "viem";
 import { mainnet } from "viem/chains";
 import externalContracts from "~~/contracts/externalContracts";
+import { overLimit, tooMany } from "~~/utils/fold/limit";
 import { serverRpcUrl } from "~~/utils/fold/server";
 import type { Position } from "~~/utils/fold/types";
 
 const { FOLD, BondingRegistry, VotingEscrow, ExitQueue } = externalContracts[1];
 
 export async function GET(req: Request) {
+  if (overLimit(req, "wallet", 60)) return tooMany();
   const param = new URL(req.url).searchParams.get("address") ?? "";
   if (!isAddress(param, { strict: false })) return Response.json({ error: "Not an address" }, { status: 400 });
   const a: Address = getAddress(param);

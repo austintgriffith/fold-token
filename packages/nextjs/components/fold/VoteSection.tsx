@@ -13,10 +13,12 @@ import type { Proposal } from "~~/utils/fold/types";
 const link = (id: string) => `https://governance.theinterfold.com/plugins/proposals/#/proposals/private/${id}`;
 
 const ProposalRow = ({ p }: { p: Proposal }) => {
-  const { open } = p;
+  const open = p.phase === "open";
   const status = open
     ? `Open until ${day(p.endsAt)}`
-    : ({ 0: "Being counted", 1: "Canceled", 2: "Passed", 3: "Passed", 4: "Expired" }[p.state] ?? "Closed");
+    : p.phase === "soon"
+      ? `Opens ${day(p.startsAt)}`
+      : ({ 0: "Being counted", 1: "Canceled", 2: "Passed", 3: "Passed", 4: "Expired" }[p.state] ?? "Closed");
   const [yes = 0, no = 0] = p.tally;
   const total = p.tally.reduce((a, b) => a + b, 0);
   const share = total ? (yes / total) * 100 : 0;

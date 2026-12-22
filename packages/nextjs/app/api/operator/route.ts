@@ -1,5 +1,6 @@
 import { type Address, getAddress, isAddress } from "viem";
 import externalContracts from "~~/contracts/externalContracts";
+import { overLimit, tooMany } from "~~/utils/fold/limit";
 import { networkClient, readJobIds, readNodes } from "~~/utils/fold/network";
 import type { Operator } from "~~/utils/fold/types";
 
@@ -7,6 +8,7 @@ const { BondingRegistry, Interfold, LockVotes, Votes } = externalContracts[1];
 
 /** One wallet's nodes, unclaimed pay and votes. Finds nodes by the wallet that owns the bond or runs the node. */
 export async function GET(req: Request) {
+  if (overLimit(req, "wallet", 60)) return tooMany();
   const param = new URL(req.url).searchParams.get("address") ?? "";
   if (!isAddress(param, { strict: false })) return Response.json({ error: "Not an address" }, { status: 400 });
   const a: Address = getAddress(param);
