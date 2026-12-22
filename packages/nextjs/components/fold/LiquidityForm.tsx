@@ -1,27 +1,33 @@
 "use client";
 
-import { useState } from "react";
 import { ActionButton } from "./ActionButton";
 import { formatEther, parseEther } from "viem";
 import { useAccount, useBalance } from "wagmi";
-import { ETH_GAS_RESERVE, planAdd, type useLiquidity } from "~~/hooks/fold/useLiquidity";
+import { ETH_GAS_RESERVE, type Target, planAdd, type useLiquidity } from "~~/hooks/fold/useLiquidity";
 import { useScaffoldReadContract } from "~~/hooks/scaffold-eth";
-import { fold, price, toNumber, usd } from "~~/utils/fold/format";
-import { POOLS, foldUsdAt, tickToS, x96ToS } from "~~/utils/fold/liquidity";
+import { toNumber, tokens, fold as wholeFold, wholeUsd } from "~~/utils/fold/format";
+import type { Moves } from "~~/utils/fold/liquidity";
 import type { Pool } from "~~/utils/fold/types";
 
+export type Amount = { token: "USD" | "FOLD" | "QUOTE"; text: string };
 type Props = {
   pool: Pool;
-  width: number;
-  foldOnly: boolean;
-  setFoldOnly: (on: boolean) => void;
+  s: number;
+  moves: Moves;
+  amount: Amount;
+  setAmount: (a: Amount) => void;
+  presets: number[];
+  fold: number;
+  quote: number;
+  dollars: number;
   actions: ReturnType<typeof useLiquidity>;
 };
-const eth = (wei: bigint) => toNumber(wei).toLocaleString("en-US", { maximumSignificantDigits: 4 });
 
-export const LiquidityForm = ({ pool, width, foldOnly, setFoldOnly, actions }: Props) => {
+const toWei = (text: string) => (text && text !== "." ? parseEther(text) : 0n);
+
+export const LiquidityForm = (props: Props) => {
+  const { pool, s, moves, amount, setAmount, presets, fold, quote, dollars, actions } = props;
   const { address } = useAccount();
-  const [input, setInput] = useState("");
   const { approve, add, busy, approved } = actions;
   const { data: ethBalance } = useBalance({ address, chainId: 1, query: { refetchInterval: 12_000 } });
   const { data } = useScaffoldReadContract({
@@ -30,137 +36,131 @@ export const LiquidityForm = ({ pool, width, foldOnly, setFoldOnly, actions }: P
     args: [address],
     query: { enabled: !!address },
   });
-  const sellable = data as bigint | undefined;
-  const { data: slot } = useScaffoldReadContract({
-    contractName: "StateView",
-    functionName: "getSlot0",
-    args: [POOLS.ETH.id],
-  });
-  const s = slot && x96ToS(slot[0]);
+  const freeFold = data as bigint | undefined;
+  const isEth = pool.name === "ETH";
 
-  const amount = input && input !== "." ? parseEther(input) : 0n;
-  const plan = s && amount ? planAdd(amount, sellable ?? 0n, s, width, foldOnly) : undefined;
-  const tooMuch = sellable !== undefined && amount > sellable;
-  const shortEth = !!plan && !!ethBalance && plan.ethMax + ETH_GAS_RESERVE > ethBalance.value;
-  const needsApproval = !!plan && approved !== undefined && approved < plan.foldMax;
-  const value = plan ? toNumber(amount) * pool.foldUsd[1] + toNumber(plan.eth) * pool.quoteUsd[1] : 0;
+  // Typed amounts go in exactly. Dollar amounts are turned into whichever token the range needs.
+  const target: Target =
+    amount.token === "FOLD"
+      ? { token: "FOLD", amount: toWei(amount.text) }
+      : amount.token === "QUOTE"
+        ? { token: "ETH", amount: toWei(amount.text) }
+        : fold
+          ? { token: "FOLD", amount: parseEther(fold.toFixed(6)) }
+          : { token: "ETH", amount: parseEther(quote.toFixed(12)) };
+  const plan = isEth && target.amount ? planAdd(target, freeFold ?? 0n, s, moves) : undefined;
+  const ready = !!plan && freeFold !== undefined && approved !== undefined && !!ethBalance;
+  const shortFold = ready && plan.fold > freeFold;
+  const shortEth = ready && plan.ethMax > 0n && plan.ethMax + ETH_GAS_RESERVE > ethBalance.value;
+  const needsApproval = ready && approved < plan.foldMax;
   const busyHere = busy && !/^(collect|remove)-/.test(busy) ? busy : undefined;
 
-  const label = !amount
+  const label = !target.amount
     ? "Enter an amount"
-    : tooMuch
-      ? "More than you have free"
-      : shortEth
-        ? "Not enough ETH"
-        : !plan || sellable === undefined || approved === undefined || !ethBalance
-          ? "Getting price…"
+    : !ready
+      ? "Getting price…"
+      : shortFold
+        ? "Not enough free FOLD"
+        : shortEth
+          ? "Not enough ETH"
           : needsApproval
             ? "Approve FOLD"
             : "Add liquidity";
 
+  const field = (token: "FOLD" | "QUOTE", symbol: string, value: number, needed: boolean, free?: React.ReactNode) => (
+    <div className={`py-4 ${needed ? "" : "opacity-40"}`}>
+      <div className="flex items-baseline gap-3">
+        <input
+          className="w-full min-w-0 bg-transparent text-3xl font-semibold tabular-nums outline-none"
+          inputMode="decimal"
+          autoComplete="off"
+          aria-label={`${symbol} to add`}
+          value={amount.token === token ? amount.text : tokens(value)}
+          disabled={!!busy || !needed}
+          onFocus={e => e.target.select()}
+          onChange={e => {
+            const text = e.target.value.replace(/,/g, "");
+            const places = token === "QUOTE" && !isEth ? 6 : 18;
+            if (new RegExp(`^\\d*\\.?\\d{0,${places}}$`).test(text)) setAmount({ token, text });
+          }}
+        />
+        <span className="text-lg font-semibold">{symbol}</span>
+      </div>
+      <div className="mt-1 h-5 text-sm text-muted tabular-nums">{free}</div>
+    </div>
+  );
+
   return (
     <div className="card h-fit border border-line bg-base-100 p-5">
-      <div className="grid grid-cols-2 gap-1 rounded-field bg-base-200 p-1" role="tablist">
-        {[false, true].map(only => (
+      <div className="grid grid-cols-3 gap-2">
+        {presets.map(p => (
           <button
-            key={String(only)}
-            role="tab"
-            aria-selected={foldOnly === only}
+            key={p}
+            className={`btn btn-sm ${amount.token === "USD" && Number(amount.text) === p ? "btn-neutral" : "btn-soft"}`}
             disabled={!!busy}
-            onClick={() => setFoldOnly(only)}
-            className={`btn btn-sm border-0 ${foldOnly === only ? "bg-base-100 shadow-sm" : "btn-ghost text-muted"}`}
+            onClick={() => setAmount({ token: "USD", text: String(p) })}
           >
-            {only ? "FOLD only" : `FOLD + ${pool.name}`}
+            {wholeUsd(p)}
           </button>
         ))}
       </div>
-      <p className="mb-0 mt-4 text-sm text-muted">
-        {foldOnly
-          ? "Starts just above today's price. Your FOLD sells bit by bit as the price goes up, and earns fees as it does."
-          : "Your mix shifts with the price. If FOLD goes up you end up with less FOLD, if it goes down, more."}
-      </p>
-
-      {pool.name === "USDC" ? (
+      <div className="mt-2 divide-y divide-line">
+        {field(
+          "FOLD",
+          "FOLD",
+          fold,
+          moves.up > 0,
+          freeFold !== undefined && (
+            <button
+              className="link link-hover"
+              disabled={!!busy || !moves.up}
+              onClick={() => setAmount({ token: "FOLD", text: formatEther(freeFold) })}
+            >
+              Use all {wholeFold(freeFold)} free
+            </button>
+          ),
+        )}
+        {field(
+          "QUOTE",
+          pool.name,
+          quote,
+          moves.down > 0,
+          isEth && ethBalance && `${tokens(toNumber(ethBalance.value))} free`,
+        )}
+        <div className="flex justify-between py-4 text-sm">
+          <span className="text-muted">Total</span>
+          <span className="font-semibold tabular-nums">{wholeUsd(dollars)}</span>
+        </div>
+      </div>
+      {isEth ? (
+        <>
+          <ActionButton
+            className="btn-primary btn-lg w-full"
+            busy={busyHere}
+            disabled={!ready || shortFold || shortEth || !!busy}
+            onClick={async () => {
+              if (!ready) return;
+              if (needsApproval) await approve(plan.foldMax);
+              else await add(target, freeFold, moves);
+            }}
+          >
+            {label}
+          </ActionButton>
+          {ready && !shortEth && !shortFold && plan.ethMax > 0n && (
+            <p className="mb-0 mt-3 text-sm text-muted">
+              Sends up to {tokens(toNumber(plan.ethMax))} ETH. Extra comes back.
+            </p>
+          )}
+        </>
+      ) : (
         <a
-          className="btn btn-primary btn-lg mt-5 w-full"
+          className="btn btn-primary btn-lg w-full"
           href={`https://app.uniswap.org/explore/pools/ethereum/${pool.id}`}
           target="_blank"
           rel="noreferrer"
         >
           Add on Uniswap
         </a>
-      ) : (
-        <>
-          <div className="mt-5">
-            <span className="flex justify-between text-sm text-muted">
-              <span>You put in</span>
-              {address && sellable !== undefined && (
-                <button
-                  type="button"
-                  className="link link-hover tabular-nums"
-                  disabled={!!busy}
-                  onClick={() => setInput(formatEther(sellable))}
-                >
-                  Max {fold(sellable)}
-                </button>
-              )}
-            </span>
-            <span className="mt-1 flex items-baseline gap-3">
-              <input
-                className="w-full min-w-0 bg-transparent text-4xl font-semibold tabular-nums outline-none placeholder:text-muted/50"
-                inputMode="decimal"
-                placeholder="0"
-                autoComplete="off"
-                aria-label="FOLD to add"
-                value={input}
-                disabled={!!busy}
-                onChange={e => {
-                  const v = e.target.value.replace(/,/g, "");
-                  if (/^\d*\.?\d{0,18}$/.test(v)) setInput(v);
-                }}
-              />
-              <span className="text-lg font-semibold">FOLD</span>
-            </span>
-          </div>
-          {!foldOnly && (
-            <div className="mt-3 flex items-baseline justify-between border-t border-line pt-3">
-              <span className="text-2xl font-semibold tabular-nums">{plan ? eth(plan.eth) : "0"}</span>
-              <span className="text-lg font-semibold">ETH</span>
-            </div>
-          )}
-          <dl className="my-4 grid gap-2 text-sm">
-            <div className="flex justify-between">
-              <dt className="text-muted">Total</dt>
-              <dd className="m-0 tabular-nums">{usd(value)}</dd>
-            </div>
-            {plan && width > 0 && (
-              <div className="flex justify-between">
-                <dt className="text-muted">Earns between</dt>
-                <dd className="m-0 tabular-nums">
-                  {[plan.ticks.upper, plan.ticks.lower].map(t => price(foldUsdAt(pool, tickToS(t)))).join(" and ")}
-                </dd>
-              </div>
-            )}
-          </dl>
-          <ActionButton
-            className="btn-primary btn-lg w-full"
-            busy={busyHere}
-            disabled={
-              !plan || tooMuch || shortEth || !!busy || sellable === undefined || approved === undefined || !ethBalance
-            }
-            onClick={async () => {
-              if (!plan || sellable === undefined) return;
-              if (needsApproval) await approve(plan.foldMax);
-              else if (await add(amount, sellable, width, foldOnly)) setInput("");
-            }}
-          >
-            {label}
-          </ActionButton>
-          <p className="mb-0 mt-3 text-sm text-muted">
-            {foldOnly ? "" : "Your wallet may show slightly more ETH. The extra comes right back. "}
-            Take it out any time.
-          </p>
-        </>
       )}
     </div>
   );

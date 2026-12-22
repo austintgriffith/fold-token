@@ -156,3 +156,62 @@
   --color-sui-input-background: var(--color-base-100);
   --color-sui-input-text: var(--color-base-content);
 }
+
+/* Half-width sliders laid over the liquidity chart. Only the handle takes the pointer. */
+.range-handle {
+  --size: 28px;
+  position: absolute;
+  bottom: calc(var(--size) / -2);
+  width: calc(50% + var(--size));
+  height: var(--size);
+  margin: 0 calc(var(--size) / -2);
+  appearance: none;
+  background: none;
+  pointer-events: none;
+}
+
+.range-handle::-webkit-slider-runnable-track {
+  height: var(--size);
+  background: none;
+}
+
+.range-handle::-moz-range-track {
+  background: none;
+}
+
+.range-handle::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--size);
+  height: var(--size);
+  border: 3px solid var(--color-base-100);
+  border-radius: 999px;
+  background: var(--color-primary);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  cursor: ew-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.range-handle::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--size);
+  height: var(--size);
+  border: 3px solid var(--color-base-100);
+  border-radius: 999px;
+  background: var(--color-primary);
+  cursor: ew-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.range-handle:focus-visible {
+  outline: none;
+}
+
+.range-handle:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--color-base-content);
+}
+
+.range-handle:focus-visible::-moz-range-thumb {
+  outline: 2px solid var(--color-base-content);
+}

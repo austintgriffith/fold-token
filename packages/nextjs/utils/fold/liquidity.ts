@@ -30,19 +30,22 @@ export const amountsAt = (liquidity: number, s: number, sLower: number, sUpper: 
   return [liquidity * (1 / at - 1 / sUpper), liquidity * (at - sLower)];
 };
 
-/** Slider stops, wide to tight. The number is how far FOLD can move: 2 means from half to double. 0 is no limit. */
-export const WIDTHS = [0, 4, 3, 2.5, 2, 1.75, 1.5, 1.35, 1.25, 1.15, 1.1] as const;
+/** How far FOLD may fall and rise before the position stops earning, as natural logs. 0 is no move, Infinity no limit. */
+export type Moves = { down: number; up: number };
+export type Ticks = { lower: number; upper: number };
 
 /**
- * Ticks for a range around the current price, or for FOLD only, just above it.
- * FOLD getting more expensive moves the tick down, so "above the price" is below the tick.
+ * FOLD getting more expensive moves the tick down, so `up` sets the lower tick and `down` the upper one.
+ * With no room below the price the position is all FOLD. With no room above, all the other token.
  */
-export const ticksFor = (s: number, width: number, foldOnly: boolean) => {
+export const ticksFor = (s: number, { down, up }: Moves): Ticks => {
   const now = toTick(s);
-  const span = width ? Math.log(width) / Math.log(1.0001) : Infinity;
-  const upper = foldOnly ? Math.floor(now / SPACING) * SPACING : snap(now + span);
-  const lower = Math.min(snap((foldOnly ? upper : now) - span), upper - SPACING);
-  return { lower, upper };
+  const below = Math.floor(now / SPACING) * SPACING;
+  const above = below + SPACING;
+  const ticks = (move: number) => move / Math.log(1.0001);
+  if (!down) return { lower: Math.min(snap(below - ticks(up)), below - SPACING), upper: below };
+  if (!up) return { lower: above, upper: Math.max(snap(above + ticks(down)), above + SPACING) };
+  return { lower: Math.min(snap(now - ticks(up)), below), upper: Math.max(snap(now + ticks(down)), above) };
 };
 
 /** Dollar price of FOLD at a pool price. */
@@ -52,27 +55,37 @@ export const foldUsdAt = (pool: Pool, s: number) =>
 export const poolUsd = (pool: Pool, [quote, fold]: [number, number], when: 0 | 1) =>
   (quote / 10 ** POOLS[pool.name].decimals) * pool.quoteUsd[when] + (fold / 1e18) * pool.foldUsd[when];
 
-/** What `dollars` put in at the first sample would have earned by the last one, by replaying the pool's real fees. */
-export const replay = (pool: Pool, dollars: number, width: number, foldOnly: boolean) => {
-  const { s, fee, liquidity: poolLiquidity } = pool.history;
-  const ticks = ticksFor(s[0], width, foldOnly);
+const LP_FEE = 0.003;
+
+/** What `dollars` put in at the first sample would have earned by the last one, by replaying every trade in the pool. */
+export const replay = (pool: Pool, dollars: number, moves: Moves) => {
+  const { s, path } = pool.history;
+  const first = s[0];
+  const last = s[s.length - 1];
+  const ticks = ticksFor(first, moves);
   const [lower, upper] = [tickToS(ticks.lower), tickToS(ticks.upper)];
-  const mine = dollars / poolUsd(pool, amountsAt(1, s[0], lower, upper), 0);
-  const inside = (x: number) => (x >= lower && x < upper ? 0.5 : 0);
+  const mine = dollars / poolUsd(pool, amountsAt(1, first, lower, upper), 0);
+  const quoteUsd = (pool.quoteUsd[0] + pool.quoteUsd[1]) / 2 / 10 ** POOLS[pool.name].decimals;
   let fees = 0;
-  let active = 0;
-  for (let i = 1; i < s.length; i++) {
-    const share = inside(s[i - 1]) + inside(s[i]);
-    active += share;
-    // Our money joins the pool, so the same fees are split more ways.
-    fees += share * fee[i] * mine * (poolLiquidity[i] / (poolLiquidity[i] + mine));
-  }
+  let from = first;
+  path.s.forEach((to, i) => {
+    const low = Math.max(Math.min(from, to), lower);
+    const high = Math.min(Math.max(from, to), upper);
+    if (low < high) {
+      // What traders paid in to push the price across our part of the range.
+      const paidIn = mine * (1 / low - 1 / high) * quoteUsd;
+      // Our money joins the pool, so the same trades are split more ways.
+      fees += LP_FEE * paidIn * (path.liquidity[i] / (path.liquidity[i] + mine));
+    }
+    from = to;
+  });
+  const start = amountsAt(mine, first, lower, upper);
   return {
     fees,
-    active: active / (s.length - 1),
-    endValue: poolUsd(pool, amountsAt(mine, s[s.length - 1], lower, upper), 1),
+    active: s.filter(x => x >= lower && x < upper).length / s.length,
+    endValue: poolUsd(pool, amountsAt(mine, last, lower, upper), 1),
     /** The same tokens left alone in a wallet. */
-    held: poolUsd(pool, amountsAt(mine, s[0], lower, upper), 1),
+    held: poolUsd(pool, start, 1),
   };
 };
 
@@ -92,13 +105,7 @@ const mintParams = [
 ] as const;
 
 /** MINT_POSITION, SETTLE_PAIR (pay both), SWEEP (unused ETH back to the owner). FOLD/ETH pool. */
-export const encodeMint = (
-  ticks: { lower: number; upper: number },
-  liquidity: bigint,
-  ethMax: bigint,
-  foldMax: bigint,
-  owner: Address,
-): Hex => {
+export const encodeMint = (ticks: Ticks, liquidity: bigint, ethMax: bigint, foldMax: bigint, owner: Address): Hex => {
   const { currency0, currency1 } = POOL_KEY;
   return encodeAbiParameters(words, [
     "0x020d14",

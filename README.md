@@ -21,7 +21,7 @@ Built with Scaffold-ETH 2. It deploys no contracts. It uses the live FOLD, Inter
 
 Add and remove fail, and spend nothing but gas, if the price moves more than 1% first.
 
-"Would have made" replays the pool's real fees over the last 30 days in two-hour steps, and counts how your money would have split the fees further. See `replay` in `packages/nextjs/utils/fold/liquidity.ts`.
+"Would have made" replays every trade in the pool over the last 30 days, and counts how your money would have split the fees further. See `replay` in `packages/nextjs/utils/fold/liquidity.ts`.
 
 ## Run it on a fork
 

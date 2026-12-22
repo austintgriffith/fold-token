@@ -22,3 +22,11 @@ export const price = (n: number) => `$${n.toLocaleString("en-US", { maximumSigni
 
 export const day = (seconds: number) =>
   new Date(seconds * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+
+export const wholeUsd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+
+export const percent = (n: number) => `${n < 0 ? "−" : "+"}${Math.abs(n * 100).toFixed(Math.abs(n) < 0.1 ? 1 : 0)}%`;
+
+/** Token counts: whole above 1,000, four digits below. */
+export const tokens = (n: number) =>
+  n.toLocaleString("en-US", n >= 1000 ? { maximumFractionDigits: 0 } : { maximumSignificantDigits: 4 });

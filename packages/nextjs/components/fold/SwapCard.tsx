@@ -178,11 +178,6 @@ export const SwapCard = () => {
           </>
         )}
       </dl>
-      {impact > 0.05 && (
-        <p className="mb-4 mt-0 text-sm text-down">
-          This trade is big for the pool. You lose {(impact * 100).toFixed(0)}% to price impact.
-        </p>
-      )}
 
       <ActionButton
         className="btn-primary btn-lg w-full"
@@ -195,7 +190,6 @@ export const SwapCard = () => {
       >
         {label}
       </ActionButton>
-      {!buy && <p className="mb-0 mt-3 text-sm text-muted">Selling takes an approval, a signature, then the sale.</p>}
     </section>
   );
 };

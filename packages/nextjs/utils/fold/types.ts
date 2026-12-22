@@ -26,12 +26,10 @@ export type Position = {
 export type PoolName = "ETH" | "USDC";
 /** Prices as the pool stores them: s = sqrt(raw FOLD per raw unit of the other token). FOLD up means s down. */
 export type PoolHistory = {
-  /** Pool price at each sample. */
+  /** Pool price every two hours, oldest first. */
   s: number[];
-  /** Pool liquidity in range at each sample. */
-  liquidity: number[];
-  /** Dollars earned per unit of liquidity since the sample before. */
-  fee: number[];
+  /** Every turn the price took, trade by trade: where it went and the liquidity it went through. */
+  path: { s: number[]; liquidity: number[] };
 };
 export type Pool = {
   name: PoolName;

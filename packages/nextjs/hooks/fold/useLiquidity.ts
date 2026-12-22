@@ -5,6 +5,7 @@ import { useAccount, usePublicClient, useSignTypedData } from "wagmi";
 import externalContracts from "~~/contracts/externalContracts";
 import { useScaffoldReadContract, useScaffoldWriteContract } from "~~/hooks/scaffold-eth";
 import {
+  type Moves,
   POOLS,
   amountsAt,
   encodeCollect,
@@ -24,29 +25,24 @@ const DRIFT = 0.01;
 const up = 1 + DRIFT / 2; // on s, the square root of the price
 const down = 1 - DRIFT / 2;
 
-export type Plan = {
-  ticks: { lower: number; upper: number };
-  liquidity: bigint;
-  eth: bigint;
-  ethMax: bigint;
-  foldMax: bigint;
-};
+export type Target = { token: "FOLD" | "ETH"; amount: bigint };
 
-/** The position that uses `fold` at today's price, and the most it may cost if the price drifts. */
-export const planAdd = (fold: bigint, balance: bigint, s: number, width: number, foldOnly: boolean): Plan => {
-  const ticks = ticksFor(s, width, foldOnly);
+/** The FOLD/ETH position that uses `target` at today's price, and the most it may cost if the price drifts. */
+export const planAdd = (target: Target, foldBalance: bigint, s: number, moves: Moves) => {
+  const ticks = ticksFor(s, moves);
   const [lower, upper] = [tickToS(ticks.lower), tickToS(ticks.upper)];
+  const [ethPer, foldPer] = amountsAt(1, s, lower, upper);
   // A hair under, so rounding never asks for more than was typed.
-  const liquidity = (Number(fold) / amountsAt(1, s, lower, upper)[1]) * (1 - 1e-9);
+  const liquidity = (Number(target.amount) / (target.token === "FOLD" ? foldPer : ethPer)) * (1 - 1e-9);
   const big = (n: number) => BigInt(Math.ceil(n));
-  const foldMax = big(amountsAt(liquidity, s * up, lower, upper)[1] * (1 + 1e-9));
-  const capped = foldMax > balance ? balance : foldMax;
+  const fold = big(foldPer * liquidity);
+  const foldMax = fold && big(amountsAt(liquidity, s * up, lower, upper)[1] * (1 + 1e-9));
   return {
     ticks,
     liquidity: BigInt(Math.floor(liquidity)),
-    eth: big(amountsAt(liquidity, s, lower, upper)[0]),
+    fold,
     ethMax: big(amountsAt(liquidity, s * down, lower, upper)[0] * (1 + 1e-9)),
-    foldMax: capped < fold ? fold : capped,
+    foldMax: foldMax > foldBalance && fold <= foldBalance ? foldBalance : foldMax,
   };
 };
 
@@ -90,8 +86,8 @@ export const useLiquidity = () => {
       await allowance.refetch();
     });
 
-  const add = (fold: bigint, balance: bigint, width: number, foldOnly: boolean) =>
-    run("Sign in your wallet…", async () => {
+  const add = (target: Target, foldBalance: bigint, moves: Moves) =>
+    run("Adding…", async () => {
       if (!address || !publicClient) return;
       const [until, s, [, , nonce]] = await Promise.all([
         deadline(),
@@ -102,29 +98,31 @@ export const useLiquidity = () => {
           args: [address, FOLD.address, PositionManager.address],
         }),
       ]);
-      const signedPlan = planAdd(fold, balance, s, width, foldOnly);
-      const permit = permitTypedData(signedPlan.foldMax, nonce, until, PositionManager.address);
-      const signature = await signTypedDataAsync(permit).catch(e => {
-        notification.error(getParsedError(e));
-        throw e;
-      });
-      setBusy("Adding…");
+      const plan = planAdd(target, foldBalance, s, moves);
       const calls: Hex[] = [
         encodeFunctionData({
           abi: PositionManager.abi,
-          functionName: "permit",
-          args: [address, permit.message, signature],
-        }),
-        encodeFunctionData({
-          abi: PositionManager.abi,
           functionName: "modifyLiquidities",
-          args: [
-            encodeMint(signedPlan.ticks, signedPlan.liquidity, signedPlan.ethMax, signedPlan.foldMax, address),
-            until,
-          ],
+          args: [encodeMint(plan.ticks, plan.liquidity, plan.ethMax, plan.foldMax, address), until],
         }),
       ];
-      await manager.writeContractAsync({ functionName: "multicall", args: [calls], value: signedPlan.ethMax });
+      if (plan.foldMax) {
+        const permit = permitTypedData(plan.foldMax, nonce, until, PositionManager.address);
+        setBusy("Sign in your wallet…");
+        const signature = await signTypedDataAsync(permit).catch(e => {
+          notification.error(getParsedError(e));
+          throw e;
+        });
+        setBusy("Adding…");
+        calls.unshift(
+          encodeFunctionData({
+            abi: PositionManager.abi,
+            functionName: "permit",
+            args: [address, permit.message, signature],
+          }),
+        );
+      }
+      await manager.writeContractAsync({ functionName: "multicall", args: [calls], value: plan.ethMax });
     });
 
   const collect = (p: LpPosition) =>

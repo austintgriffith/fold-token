@@ -1,4 +1,4 @@
-import { createPublicClient, http } from "viem";
+import { createPublicClient, http, parseAbiItem } from "viem";
 import { mainnet } from "viem/chains";
 import externalContracts from "~~/contracts/externalContracts";
 import { POOLS, x96ToS } from "~~/utils/fold/liquidity";
@@ -25,11 +25,55 @@ const gecko = async (path: string) => {
   return (await res.json()).data.attributes;
 };
 
-const client = () =>
+const client = (batch = true) =>
   createPublicClient({
     chain: mainnet,
-    transport: http(serverRpcUrl(), { batch: { batchSize: 40 }, timeout: 20_000, retryCount: 6, retryDelay: 400 }),
+    transport: http(serverRpcUrl(), {
+      batch: batch && { batchSize: 40 },
+      timeout: 20_000,
+      retryCount: 6,
+      retryDelay: 400,
+    }),
   });
+
+const POOL_MANAGER = "0x000000000004444c5dc75cB358380D2e3dE08A90";
+const SWAP = parseAbiItem(
+  "event Swap(bytes32 indexed id, address indexed sender, int128 amount0, int128 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick, uint24 fee)",
+);
+const CHUNKS = 6n;
+
+/** Every trade since `from`, with runs in the same direction joined up. */
+const readPath = async (c: ReturnType<typeof client>, id: `0x${string}`, from: bigint, to: bigint) => {
+  const size = (to - from) / CHUNKS + 1n;
+  const logs = await Promise.all(
+    Array.from({ length: Number(CHUNKS) }, (_, i) => {
+      const fromBlock = from + 1n + BigInt(i) * size;
+      const end = fromBlock + size - 1n;
+      return c.getLogs({
+        address: POOL_MANAGER,
+        event: SWAP,
+        args: { id },
+        fromBlock,
+        toBlock: end > to ? to : end,
+        strict: true,
+      });
+    }),
+  );
+  const path = { s: [] as number[], liquidity: [] as number[] };
+  for (const { args } of logs.flat()) {
+    const s = Number(x96ToS(args.sqrtPriceX96).toPrecision(7));
+    const liquidity = Number(Number(args.liquidity).toPrecision(3));
+    const n = path.s.length;
+    if (n > 1 && s > path.s[n - 1] === path.s[n - 1] > path.s[n - 2]) {
+      path.s[n - 1] = s;
+      path.liquidity[n - 1] = liquidity;
+    } else {
+      path.s.push(s);
+      path.liquidity.push(liquidity);
+    }
+  }
+  return path;
+};
 
 /** Liquidity steps up or down at each used tick. Walk them outward from the current price. */
 const readDepth = async (c: ReturnType<typeof client>, id: `0x${string}`) => {
@@ -82,7 +126,7 @@ export async function GET() {
     const c = client();
     const last = await c.getBlockNumber({ cacheTime: 0 });
     const blocks = Array.from({ length: SAMPLES + 1 }, (_, i) => last - BigInt(SAMPLES - i) * STEP);
-    const [rows, depth, stats, days] = await Promise.all([
+    const [rows, depth, paths, stats, days] = await Promise.all([
       Promise.all(
         blocks.map(blockNumber =>
           c.multicall({
@@ -100,6 +144,8 @@ export async function GET() {
         ),
       ),
       Promise.all(NAMES.map(n => readDepth(c, POOLS[n].id))),
+      // Not batched: together the logs pass viem's 10 MB response limit.
+      Promise.all(NAMES.map(n => readPath(client(false), POOLS[n].id, blocks[0], last))),
       Promise.all(NAMES.map(n => gecko(POOLS[n].id))),
       Promise.all(NAMES.map(n => gecko(`${POOLS[n].id}/ohlcv/day?limit=30`))),
     ]);
@@ -129,7 +175,7 @@ export async function GET() {
         fees30d: fee.reduce((t, f, i) => t + f * at[i].liquidity, 0),
         foldUsd: [foldUsd[0], foldUsd[SAMPLES]],
         quoteUsd: [quoteUsd[0], quoteUsd[SAMPLES]],
-        history: { s: at.map(x => x.s), liquidity: at.map(x => x.liquidity), fee },
+        history: { s: at.map(x => x.s), path: paths[p] },
         depth: depth[p].filter(d => d.liquidity > 0),
       };
     });

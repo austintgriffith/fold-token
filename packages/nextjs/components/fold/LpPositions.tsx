@@ -5,12 +5,9 @@ import { formatUnits } from "viem";
 import { useAccount } from "wagmi";
 import { useLpPositions } from "~~/hooks/fold/useFold";
 import type { useLiquidity } from "~~/hooks/fold/useLiquidity";
-import { price, usd } from "~~/utils/fold/format";
+import { price, tokens, usd } from "~~/utils/fold/format";
 import { POOLS, amountsAt, foldUsdAt, poolUsd, tickToS, x96ToS } from "~~/utils/fold/liquidity";
 import type { Pool } from "~~/utils/fold/types";
-
-const show = (n: number) =>
-  n.toLocaleString("en-US", n >= 1000 ? { maximumFractionDigits: 0 } : { maximumSignificantDigits: 4 });
 
 /** The connected wallet's own positions. Shows nothing when there are none. */
 export const LpPositions = ({ pools, actions }: { pools: Pool[]; actions: ReturnType<typeof useLiquidity> }) => {
@@ -40,17 +37,16 @@ export const LpPositions = ({ pools, actions }: { pools: Pool[]; actions: Return
                   {usd(poolUsd(pool, amounts, 1))} in FOLD/{p.pool}
                 </div>
                 <div className="text-sm text-muted tabular-nums">
-                  {show(amounts[1] / 1e18)} FOLD and{" "}
-                  {show(Number(formatUnits(BigInt(Math.floor(amounts[0])), POOLS[p.pool].decimals)))} {p.pool}
+                  {tokens(amounts[1] / 1e18)} FOLD and{" "}
+                  {tokens(Number(formatUnits(BigInt(Math.floor(amounts[0])), POOLS[p.pool].decimals)))} {p.pool}
                 </div>
                 <div className="text-sm text-muted tabular-nums">
-                  {anyPrice ? "Any price" : `${at(upper)} to ${at(lower)}`},{" "}
-                  {earning ? "earning now" : "not earning, price is outside your range"}
+                  {anyPrice ? "Any price" : `${at(upper)} to ${at(lower)}`}, {earning ? "earning" : "not earning"}
                 </div>
               </div>
               <div className="flex items-center gap-3">
                 <div className="text-right text-sm">
-                  <div className="text-muted">Fees to collect</div>
+                  <div className="text-muted">Fees</div>
                   <div className="font-semibold tabular-nums text-up">{usd(poolUsd(pool, fees, 1))}</div>
                 </div>
                 <ActionButton

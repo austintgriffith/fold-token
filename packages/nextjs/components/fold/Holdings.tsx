@@ -81,10 +81,7 @@ export const Holdings = () => {
 
       {!viewed ? (
         <div className="mt-6 flex flex-col items-start gap-4 border-t border-line pt-6">
-          <p className="m-0 max-w-prose text-muted">
-            Wallets show locked FOLD as if you can sell it. Connect to see what is really free, unlock the rest, and
-            claim it.
-          </p>
+          <p className="m-0 max-w-prose text-muted">See what you can really sell.</p>
           <ActionButton className="btn-primary" onClick={() => undefined}>
             Connect wallet
           </ActionButton>
@@ -151,9 +148,7 @@ export const Holdings = () => {
                     <div className="flex items-start justify-between gap-4">
                       <div>
                         <h3 className="m-0 text-lg font-semibold">Vote locks</h3>
-                        <p className="mb-0 mt-1 text-sm text-muted">
-                          Unlocking takes {p.cooldownDays} days. The clock starts when you unlock.
-                        </p>
+                        <p className="mb-0 mt-1 text-sm text-muted">Unlocking takes {p.cooldownDays} days.</p>
                       </div>
                       {isMine && p.voteLocks.length > 1 && (
                         <ActionButton
@@ -189,9 +184,6 @@ export const Holdings = () => {
                 {p.exits.length > 0 && (
                   <div className="card border border-line bg-base-100 p-5">
                     <h3 className="m-0 text-lg font-semibold">Unlocking</h3>
-                    <p className="mb-0 mt-1 text-sm text-muted">
-                      Claim each one when its date comes. Then you can sell it.
-                    </p>
                     <ul className="m-0 mt-3 list-none divide-y divide-line p-0">
                       {p.exits.map(e => (
                         <li key={e.id} className="flex items-center justify-between gap-4 py-3">
@@ -230,9 +222,9 @@ export const Holdings = () => {
                           <div className="font-semibold tabular-nums">{fold(p.walletLocked)} FOLD in your wallet</div>
                           <div className="text-sm text-muted">
                             {p.unlocksPerDay > 0
-                              ? `About ${Math.round(p.unlocksPerDay).toLocaleString("en-US")} more each day until ${day(p.unlockedBy)}. Nobody can speed this up.`
+                              ? `+${Math.round(p.unlocksPerDay).toLocaleString("en-US")} a day until ${day(p.unlockedBy)}`
                               : p.unlockedBy
-                                ? `Unlocks by ${day(p.unlockedBy)}.`
+                                ? `Unlocks by ${day(p.unlockedBy)}`
                                 : "Held by the token contract."}
                           </div>
                         </li>
@@ -243,8 +235,8 @@ export const Holdings = () => {
                             <div className="font-semibold tabular-nums">{fold(p.bonded)} FOLD bonded to nodes</div>
                             <div className="text-sm text-muted">
                               {BigInt(p.walletLocked) > 0n
-                                ? "Unbonding won't free any to sell while your wallet is still locked."
-                                : "Unbond it from the Interfold dashboard."}
+                                ? "Unbonding won't free any to sell"
+                                : "Unbond on the Interfold dashboard"}
                             </div>
                           </div>
                           <a
@@ -270,13 +262,10 @@ export const Holdings = () => {
                 Unlock {fold(sum(pending))} FOLD?
               </h3>
               <ul className="my-4 grid list-disc gap-2 pl-5">
-                <li>You can claim it in {p.cooldownDays} days.</li>
-                <li>These locks lose their voting power now.</li>
-                <li>You can&apos;t undo this here.</li>
-                <li>
-                  Your wallet asks {pending.length > 1 ? `once per lock, ${pending.length} times` : "you to confirm"},
-                  plus one approval the first time.
-                </li>
+                <li>Ready in {p.cooldownDays} days</li>
+                <li>Voting power ends now</li>
+                <li>No undo here</li>
+                <li>{pending.length + 1} wallet prompts at most</li>
               </ul>
               <form method="dialog" className="modal-action">
                 <button className="btn btn-ghost">Cancel</button>
