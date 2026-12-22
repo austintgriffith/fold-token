@@ -1,31 +1,30 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { ActionButton } from "./ActionButton";
 import { Address, AddressInput } from "@scaffold-ui/components";
 import { isAddress } from "viem";
 import { mainnet } from "viem/chains";
-import { useAccount } from "wagmi";
 import { useMarket, usePosition } from "~~/hooks/fold/useFold";
+import { useViewed } from "~~/hooks/fold/useViewed";
 import { useVoteLocks } from "~~/hooks/fold/useVoteLocks";
 import { day, fold, toNumber, usd } from "~~/utils/fold/format";
-import type { VoteLock } from "~~/utils/fold/types";
+import type { Exit, VoteLock } from "~~/utils/fold/types";
 
 const sum = (xs: { amount: string }[]) => xs.reduce((t, x) => t + BigInt(x.amount), 0n);
 
 export const Holdings = () => {
   const router = useRouter();
-  const lookup = useSearchParams().get("a") ?? "";
-  const { address: connected } = useAccount();
+  const { viewed, connected, isMine, lookup } = useViewed();
   const [input, setInput] = useState("");
-  const viewed = isAddress(lookup, { strict: false }) ? lookup : connected;
-  const isMine = !!connected && viewed?.toLowerCase() === connected.toLowerCase();
   const { data: p, isError, error, refetch } = usePosition(viewed);
   const { data: market } = useMarket("1W");
-  const { unlock, claim, busy } = useVoteLocks();
+  const { unlock, claim, relock, busy } = useVoteLocks();
   const dialog = useRef<HTMLDialogElement>(null);
   const [pending, setPending] = useState<VoteLock[]>([]);
+  const undo = useRef<HTMLDialogElement>(null);
+  const [undoing, setUndoing] = useState<Exit>();
 
   const value = (wei: bigint | string) => (market ? usd(toNumber(wei) * market.price) : "No price");
   const ask = (locks: VoteLock[]) => {
@@ -48,7 +47,7 @@ export const Holdings = () => {
       ].filter(x => x.amount > 0n)
     : [];
   const total = parts.reduce((t, x) => t + x.amount, 0n);
-  const actionsBusy = busy && !busy.startsWith("claim-") ? busy : undefined;
+  const actionsBusy = busy && !/^(claim|relock)-/.test(busy) ? busy : undefined;
 
   return (
     <section aria-label="FOLD holdings">
@@ -203,9 +202,22 @@ export const Holdings = () => {
                               Claim
                             </ActionButton>
                           ) : (
-                            <span className="text-right text-sm text-muted">
+                            <div className="flex items-center gap-3 text-right text-sm text-muted">
                               {e.ready ? "Ready to claim" : day(e.readyAt)}
-                            </span>
+                              {isMine && (
+                                <ActionButton
+                                  className="btn-soft btn-sm"
+                                  busy={busy === `relock-${e.id}` ? "Undoing…" : undefined}
+                                  disabled={!!busy}
+                                  onClick={() => {
+                                    setUndoing(e);
+                                    undo.current?.showModal();
+                                  }}
+                                >
+                                  Undo
+                                </ActionButton>
+                              )}
+                            </div>
                           )}
                         </li>
                       ))}
@@ -263,14 +275,34 @@ export const Holdings = () => {
               </h3>
               <ul className="my-4 grid list-disc gap-2 pl-5">
                 <li>Ready in {p.cooldownDays} days</li>
-                <li>Voting power ends now</li>
-                <li>No undo here</li>
+                <li>You lose {fold(sum(pending))} votes now</li>
                 <li>{pending.length + 1} wallet prompts at most</li>
               </ul>
               <form method="dialog" className="modal-action">
                 <button className="btn btn-ghost">Cancel</button>
                 <button className="btn btn-primary" onClick={() => unlock(pending)}>
                   Start unlock
+                </button>
+              </form>
+            </div>
+            <form method="dialog" className="modal-backdrop">
+              <button>Close</button>
+            </form>
+          </dialog>
+
+          <dialog ref={undo} className="modal" aria-labelledby="undo-title">
+            <div className="modal-box">
+              <h3 id="undo-title" className="m-0 text-xl font-semibold">
+                Lock {fold(undoing?.amount ?? 0n)} FOLD again?
+              </h3>
+              <ul className="my-4 grid list-disc gap-2 pl-5">
+                <li>You get the votes back</li>
+                <li>Unlocking later starts a new {p.cooldownDays}-day wait</li>
+              </ul>
+              <form method="dialog" className="modal-action">
+                <button className="btn btn-ghost">Cancel</button>
+                <button className="btn btn-primary" onClick={() => undoing && relock(undoing.id)}>
+                  Lock again
                 </button>
               </form>
             </div>

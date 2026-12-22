@@ -57,5 +57,15 @@ export const useVoteLocks = () => {
       await escrow.writeContractAsync({ functionName: "withdraw", args: [BigInt(id)] });
     });
 
-  return { unlock, claim, busy };
+  /** Puts an exiting lock back. Its votes return, and a later unlock starts a fresh wait. */
+  const relock = (id: string) =>
+    run(async () => {
+      if (!address || !publicClient) return;
+      setBusy(`relock-${id}`);
+      const call = { functionName: "cancelWithdrawalRequest", args: [BigInt(id)] } as const;
+      const gas = await publicClient.estimateContractGas({ ...VotingEscrow, ...call, account: address });
+      await escrow.writeContractAsync({ ...call, gas: (gas * 3n) / 2n });
+    });
+
+  return { unlock, claim, relock, busy };
 };

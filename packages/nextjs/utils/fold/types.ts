@@ -56,3 +56,51 @@ export type LpPosition = {
   feeQuote: string;
   feeFold: string;
 };
+
+export type NetworkNode = { operator: string; owner: string; active: boolean; tickets: number };
+/** One job on the network. Interfold calls it an E3. */
+export type Job = {
+  number: number;
+  startedAt: number;
+  /** 1 to 4 running, 5 done, 6 failed. */
+  stage: number;
+  /** Nodes picked for it. */
+  nodes: string[];
+  /** USDS each node earned. */
+  pay: number;
+};
+export type Proposal = {
+  id: string;
+  title: string;
+  summary: string;
+  /** Aragon: 0 active, 1 canceled, 2 executed, 3 ready to advance, 4 expired. */
+  state: number;
+  endsAt: number;
+  open: boolean;
+  /** Yes, no, abstain. Only shares are meaningful. */
+  tally: number[];
+  /** Timestamp that voting power is read at. */
+  snapshot: number;
+};
+export type Network = {
+  nodes: NetworkNode[];
+  jobs: Job[];
+  proposals: Proposal[];
+  bonded: string;
+  voteLocked: string;
+  requiredBond: string;
+  /** Dollars per ticket, from the sUSDS rate. */
+  ticketUsd: number;
+};
+export type Operator = {
+  nodes: (NetworkNode & {
+    registered: boolean;
+    exitingBond: string;
+    claimableBond: string;
+    claimableTickets: string;
+  })[];
+  rewards: { id: string; number: number; amount: string }[];
+  votes: string;
+  lockVotes: string;
+  delegate: string;
+};

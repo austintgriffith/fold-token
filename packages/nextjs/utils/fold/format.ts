@@ -30,3 +30,8 @@ export const percent = (n: number) => `${n < 0 ? "−" : "+"}${Math.abs(n * 100)
 /** Token counts: whole above 1,000, four digits below. */
 export const tokens = (n: number) =>
   n.toLocaleString("en-US", n >= 1000 ? { maximumFractionDigits: 0 } : { maximumSignificantDigits: 4 });
+
+export const shortAddress = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+
+export const compactFold = (wei: string) =>
+  toNumber(wei).toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 });

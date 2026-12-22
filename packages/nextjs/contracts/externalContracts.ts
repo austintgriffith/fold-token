@@ -25,7 +25,19 @@ const externalContracts = {
     },
     BondingRegistry: {
       address: "0x0ec90465095C21830BEcED07e032809A2Bd2915F",
-      abi: parseAbi(["function totalBonded(address account) view returns (uint256)"]),
+      abi: parseAbi([
+        "function totalBonded(address account) view returns (uint256)",
+        "function bondOwnerOf(address operator) view returns (address)",
+        "function isRegistered(address operator) view returns (bool)",
+        "function isActive(address operator) view returns (bool)",
+        "function availableTickets(address operator) view returns (uint256)",
+        "function ticketPrice() view returns (uint256)",
+        "function requiredCiphernodeBond() view returns (uint256)",
+        "function pendingExits(address operator) view returns (uint256 ticket, uint256 ciphernodeBond)",
+        "function previewClaimable(address operator) view returns (uint256 ticket, uint256 ciphernodeBond)",
+        "function addTicketBalanceFor(address operator, uint256 amount)",
+        "function claimExitsFor(address operator, uint256 maxTicketAmount, uint256 maxCiphernodeBondAmount)",
+      ]),
     },
     VotingEscrow: {
       address: "0x71360F335e4Ec9c010e29bA7171bc62c9B4c1F12",
@@ -38,7 +50,75 @@ const externalContracts = {
         "function beginWithdrawal(uint256 tokenId)",
         "function resetVotesAndBeginWithdrawal(uint256 tokenId)",
         "function withdraw(uint256 tokenId)",
+        "function cancelWithdrawalRequest(uint256 tokenId)",
+        "function createLock(uint256 value) returns (uint256)",
+        "function totalLocked() view returns (uint256)",
         "error CannotExit()",
+      ]),
+    },
+    LockVotes: {
+      address: "0x8f141B4D294d39e7D1530916A3eD65B3970C6FEc",
+      abi: parseAbi([
+        "function delegates(address account) view returns (address)",
+        "function getVotes(address account) view returns (uint256)",
+        "function delegate(address delegatee)",
+      ]),
+    },
+    Votes: {
+      address: "0x6Cd2976AD3d908E503c6D93A5E010392E25DcFB6",
+      abi: parseAbi([
+        "function getVotes(address account) view returns (uint256)",
+        "function getPastVotes(address account, uint256 timepoint) view returns (uint256)",
+      ]),
+    },
+    Proposals: {
+      address: "0xc19635aD8De0a0D6430025fC5ed212CA8216bab3",
+      abi: parseAbi([
+        "struct Action { address to; uint256 value; bytes data; }",
+        "event ProposalCreated(uint256 indexed proposalId, address indexed creator, uint64 startDate, uint64 endDate, bytes metadata, Action[] actions, uint256 allowFailureMap)",
+        "function state(uint256 proposalId) view returns (uint8)",
+        "function getBodyProposalId(uint256 proposalId, uint16 stageId, address body) view returns (uint256)",
+      ]),
+    },
+    SecretBallot: {
+      address: "0xf101fB197E38f6b3Ca110D619D845634CD88098c",
+      abi: parseAbi([
+        "struct Action { address to; uint256 value; bytes data; }",
+        "struct Parameters { uint256 numOptions; uint64 startDate; uint64 endDate; uint256 snapshotBlock; uint256 minVotingPower; uint256 minParticipation; uint256 supportThreshold; uint8 creditMode; }",
+        "struct Tally { uint256[] counts; }",
+        "struct TargetConfig { address target; uint8 operation; }",
+        "struct Proposal { bool executed; Parameters parameters; Tally tally; Action[] actions; uint256 allowFailureMap; TargetConfig targetConfig; uint256 e3Id; }",
+        "function getProposal(uint256 proposalId) view returns (Proposal)",
+      ]),
+    },
+    NodeRegistry: {
+      address: "0xC927A5B2d8F68697bC28C0670df05178c93df2d7",
+      abi: parseAbi([
+        "event CiphernodeAdded(address indexed node, uint256 index, uint256 numNodes, uint256 size)",
+        "function getCommitteeNodes(uint256 e3Id) view returns (address[])",
+      ]),
+    },
+    Interfold: {
+      address: "0x28cF63B459e6218C69EA97ea7D90541cf648c715",
+      abi: parseAbi([
+        "event E3StageChanged(uint256 indexed e3Id, uint8 previousStage, uint8 newStage)",
+        "event RewardCredited(uint256 indexed e3Id, address indexed account, address indexed token, uint256 amount)",
+        "function nexte3Id() view returns (uint256)",
+        "function pendingReward(uint256 e3Id, address account) view returns (uint256)",
+        "function claimRewards(uint256[] e3Ids)",
+      ]),
+    },
+    TicketToken: {
+      address: "0xC0B5b49a3949eC4B520eF21BaCFE16e3695F3B5D",
+      abi: parseAbi(["function totalSupply() view returns (uint256)"]),
+    },
+    SUSDS: {
+      address: "0xa3931d71877C0E7a3148CB7Eb4463524FEc27fbD",
+      abi: parseAbi([
+        "function balanceOf(address account) view returns (uint256)",
+        "function allowance(address owner, address spender) view returns (uint256)",
+        "function approve(address spender, uint256 value) returns (bool)",
+        "function convertToAssets(uint256 shares) view returns (uint256)",
       ]),
     },
     LockNFT: {

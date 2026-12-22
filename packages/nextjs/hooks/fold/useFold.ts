@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import type { LpPosition, Market, Pool, Position, Range } from "~~/utils/fold/types";
+import type { LpPosition, Market, Network, Operator, Pool, Position, Range } from "~~/utils/fold/types";
 
 const getJson = async (url: string) => {
   const res = await fetch(url);
@@ -36,6 +36,17 @@ export const useLpPositions = (address?: string) =>
   useQuery<LpPosition[]>({
     queryKey: ["liquidity", address?.toLowerCase()],
     queryFn: () => getJson(`/api/liquidity?address=${address}`),
+    enabled: !!address,
+    refetchInterval: 60_000,
+  });
+
+export const useNetwork = () =>
+  useQuery<Network>({ queryKey: ["network"], queryFn: () => getJson("/api/network"), refetchInterval: 300_000 });
+
+export const useOperator = (address?: string) =>
+  useQuery<Operator>({
+    queryKey: ["operator", address?.toLowerCase()],
+    queryFn: () => getJson(`/api/operator?address=${address}`),
     enabled: !!address,
     refetchInterval: 60_000,
   });

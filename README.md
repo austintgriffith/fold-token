@@ -1,6 +1,6 @@
 # $FOLD token
 
-Price, buy, sell, unlock and claim FOLD, and earn fees as an LP. Live at https://fold-token.vercel.app
+Price, buy, sell, unlock and claim FOLD, run your nodes, vote, and earn fees as an LP. Works for any wallet: connect one or look up an address. Live at https://fold-token.vercel.app
 
 Built with Scaffold-ETH 2. It deploys no contracts. It uses the live FOLD, Interfold vote-lock, and Uniswap v4 contracts on Ethereum mainnet, where they already are. Addresses are in `packages/nextjs/contracts/externalContracts.ts`.
 
@@ -12,6 +12,11 @@ Built with Scaffold-ETH 2. It deploys no contracts. It uses the live FOLD, Inter
 | Approve FOLD | FOLD `approve(Permit2, exact amount)` | you | you can't sell here |
 | Sell | sign a 20-minute Permit2 permit, then `execute` | you | nothing changes |
 | Unlock | `setApprovalForAll(VotingEscrow)` once, then `beginWithdrawal(id)` per lock | lock owner | FOLD stays locked |
+| Undo (unlock) | VotingEscrow `cancelWithdrawalRequest(id)` | lock owner | the wait keeps running |
+| Claim (node pay) | Interfold `claimRewards(ids)` | node owner | pay waits, no deadline seen |
+| Add tickets | approve sUSDS, then BondingRegistry `addTicketBalanceFor(node, amount)` | node owner | nothing changes |
+| Take back | BondingRegistry `claimExitsFor(node, max, max)` after 30 days | node owner | it waits |
+| Lock (votes) | VotingEscrow `createLock(amount)`, plus `delegate(self)` the first time | you | no votes |
 | Add liquidity | sign a 20-minute permit, then PositionManager `multicall(permit, modifyLiquidities)`. FOLD/ETH only | you | nothing changes |
 | Collect | `modifyLiquidities` (decrease by 0, take) | position owner | fees wait, no deadline |
 | Remove all | `modifyLiquidities` (burn, take) | position owner | it stays in the pool |
