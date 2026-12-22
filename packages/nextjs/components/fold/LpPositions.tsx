@@ -38,7 +38,11 @@ const PositionRow = ({ p, pool, actions }: { p: LpPosition; pool: Pool; actions:
   const liquidity = Number(p.liquidity);
   const amounts = amountsAt(liquidity, s, lower, upper);
   const fees: [number, number] = [Number(p.feeQuote), Number(p.feeFold)];
-  const both = ([quote, fold]: [number, number]) => `${tokens(fold / 1e18)} FOLD and ${tokens(quote / unit)} ${p.pool}`;
+  const count = ([quote, fold]: [number, number]) => [
+    `${tokens(fold / 1e18)} FOLD`,
+    `${tokens(quote / unit)} ${p.pool}`,
+  ];
+  const [foldCount, quoteCount] = count(amounts);
 
   // FOLD's price moves opposite to s, so the upper tick is the low price.
   const low = price(foldUsdAt(pool, upper));
@@ -71,12 +75,19 @@ const PositionRow = ({ p, pool, actions }: { p: LpPosition; pool: Pool; actions:
             FOLD/{p.pool} <span className={status === "Earning" ? "text-up" : "text-down"}>{status}</span>
           </div>
           <div className="mt-0.5 text-2xl font-semibold tabular-nums">{usd(poolUsd(pool, amounts, 1))}</div>
-          <div className="text-sm text-muted tabular-nums">{both(amounts)}</div>
+          <div className="text-sm text-muted tabular-nums">
+            <div>
+              {usd(poolUsd(pool, [0, amounts[1]], 1))} in {foldCount}
+            </div>
+            <div>
+              {usd(poolUsd(pool, [amounts[0], 0], 1))} in {quoteCount}
+            </div>
+          </div>
         </div>
         <div>
           <div className="text-sm text-muted">Fees to collect</div>
           <div className="mt-0.5 text-2xl font-semibold tabular-nums text-up">{tinyUsd(poolUsd(pool, fees, 1))}</div>
-          {fees[0] + fees[1] > 0 && <div className="text-sm text-muted tabular-nums">{both(fees)}</div>}
+          {fees[0] + fees[1] > 0 && <div className="text-sm text-muted tabular-nums">{count(fees).join(" and ")}</div>}
         </div>
         <div className="flex gap-3">
           <ActionButton
