@@ -132,7 +132,7 @@ const Planner = ({ pool, actions }: { pool: Pool; actions: ReturnType<typeof use
         </div>
 
         <div className="mt-8">
-          <RangeChart pool={pool} s={s} ticks={ticks} handles={handles} setHandles={move} />
+          <RangeChart pool={pool} s={s} ticks={ticks} drag={{ handles, setHandles: move }} />
         </div>
 
         <div className="mt-7 grid gap-3 border-t border-line pt-5 sm:grid-cols-2" data-testid="outcomes">

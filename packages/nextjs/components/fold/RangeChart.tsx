@@ -3,16 +3,22 @@
 import { useMemo, useState } from "react";
 import { compactUsd, percent, price } from "~~/utils/fold/format";
 import { type Ticks, amountsAt, foldUsdAt, poolUsd, tickToS } from "~~/utils/fold/liquidity";
-import { MIN_GAP, STEPS, moveAt } from "~~/utils/fold/scale";
+import { MIN_GAP, STEPS, moveAt, placeOf } from "~~/utils/fold/scale";
 import type { Pool } from "~~/utils/fold/types";
 
 const SIDE = 24; // bars on each side of the price
 
 export type Handles = { down: number; up: number };
-type Props = { pool: Pool; s: number; ticks: Ticks; handles: Handles; setHandles: (h: Handles) => void };
+type Props = {
+  pool: Pool;
+  s: number;
+  ticks: Ticks;
+  /** Leave out to show a range that is already set. */
+  drag?: { handles: Handles; setHandles: (h: Handles) => void };
+};
 
-/** The pool's liquidity at each FOLD price. Drag either edge to set where you earn. */
-export const RangeChart = ({ pool, s, ticks, handles, setHandles }: Props) => {
+/** The pool's liquidity at each FOLD price, and the range that earns. With `drag`, either edge moves. */
+export const RangeChart = ({ pool, s, ticks, drag }: Props) => {
   const [hover, setHover] = useState<number>();
   const bars = useMemo(() => {
     const edge = (i: number) => {
@@ -34,16 +40,17 @@ export const RangeChart = ({ pool, s, ticks, handles, setHandles }: Props) => {
   }, [pool, s]);
   const max = Math.max(...bars.map(b => b.perPercent), 1);
 
-  const left = 50 - (handles.down / STEPS) * 50;
-  const right = 50 + (handles.up / STEPS) * 50;
   const now = foldUsdAt(pool, s);
-  const end = (tick: number, step: number, none: string) => {
-    if (step >= STEPS) return { price: none, change: "No limit" };
+  const place = (tick: number) => placeOf(Math.log(foldUsdAt(pool, tickToS(tick)) / now));
+  const left = drag ? 50 - (drag.handles.down / STEPS) * 50 : place(ticks.upper);
+  const right = drag ? 50 + (drag.handles.up / STEPS) * 50 : place(ticks.lower);
+  const end = (tick: number, step: number | undefined, none: string) => {
+    if (step === undefined ? Math.abs(tick) > 800_000 : step >= STEPS) return { price: none, change: "No limit" };
     const p = foldUsdAt(pool, tickToS(tick));
-    return { price: price(p), change: step ? percent(p / now - 1) : "Now" };
+    return { price: price(p), change: step === 0 ? "Now" : percent(p / now - 1) };
   };
-  const low = end(ticks.upper, handles.down, "$0");
-  const high = end(ticks.lower, handles.up, "∞");
+  const low = end(ticks.upper, drag?.handles.down, "$0");
+  const high = end(ticks.lower, drag?.handles.up, "∞");
   const h = hover === undefined ? undefined : bars[hover];
 
   return (
@@ -86,30 +93,36 @@ export const RangeChart = ({ pool, s, ticks, handles, setHandles }: Props) => {
           className="pointer-events-none absolute inset-y-0 border-x-2 border-primary bg-primary/10"
           style={{ left: `${left}%`, right: `${100 - right}%` }}
         />
-        {/* One native slider per side, so each edge moves alone and keyboards work. */}
-        <input
-          type="range"
-          className="range-handle left-0"
-          min={0}
-          max={STEPS}
-          value={STEPS - handles.down}
-          aria-label="Lowest price"
-          aria-valuetext={`${low.price}, ${low.change}`}
-          onChange={e =>
-            setHandles({ ...handles, down: Math.max(STEPS - Number(e.target.value), MIN_GAP - handles.up, 0) })
-          }
-        />
-        <input
-          type="range"
-          className="range-handle left-1/2"
-          min={0}
-          max={STEPS}
-          value={handles.up}
-          aria-label="Highest price"
-          aria-valuetext={`${high.price}, ${high.change}`}
-          onChange={e => setHandles({ ...handles, up: Math.max(Number(e.target.value), MIN_GAP - handles.down, 0) })}
-        />
+        {drag && <Sliders {...drag} low={`${low.price}, ${low.change}`} high={`${high.price}, ${high.change}`} />}
       </div>
     </div>
   );
 };
+
+/** One native slider per side, so each edge moves alone and keyboards work. */
+const Sliders = ({ handles, setHandles, low, high }: NonNullable<Props["drag"]> & Record<"low" | "high", string>) => (
+  <>
+    <input
+      type="range"
+      className="range-handle left-0"
+      min={0}
+      max={STEPS}
+      value={STEPS - handles.down}
+      aria-label="Lowest price"
+      aria-valuetext={low}
+      onChange={e =>
+        setHandles({ ...handles, down: Math.max(STEPS - Number(e.target.value), MIN_GAP - handles.up, 0) })
+      }
+    />
+    <input
+      type="range"
+      className="range-handle left-1/2"
+      min={0}
+      max={STEPS}
+      value={handles.up}
+      aria-label="Highest price"
+      aria-valuetext={high}
+      onChange={e => setHandles({ ...handles, up: Math.max(Number(e.target.value), MIN_GAP - handles.down, 0) })}
+    />
+  </>
+);

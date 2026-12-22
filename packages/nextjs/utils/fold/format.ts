@@ -15,6 +15,12 @@ export const usd = (n: number) =>
     ? "<$0.01"
     : n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: n >= 1000 ? 0 : 2 });
 
+/** Like usd, but with enough decimals to read a tiny amount. */
+export const tinyUsd = (n: number) =>
+  n > 0 && n < 0.1
+    ? `$${n.toLocaleString("en-US", { minimumSignificantDigits: 2, maximumSignificantDigits: 2 })}`
+    : usd(n);
+
 export const compactUsd = (n: number) =>
   n.toLocaleString("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1 });
 
