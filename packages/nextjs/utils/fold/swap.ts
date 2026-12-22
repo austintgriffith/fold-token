@@ -63,8 +63,8 @@ const PermitDetails = [
   { name: "nonce", type: "uint48" },
 ] as const;
 
-/** One-time permission: this exact amount, this router, gone at the deadline. */
-export const permitTypedData = (amount: bigint, nonce: number, deadline: bigint) =>
+/** One-time permission: this exact amount, this spender, gone at the deadline. */
+export const permitTypedData = (amount: bigint, nonce: number, deadline: bigint, spender: Address = ROUTER) =>
   ({
     domain: { name: "Permit2", chainId: 1, verifyingContract: PERMIT2 },
     primaryType: "PermitSingle",
@@ -78,7 +78,7 @@ export const permitTypedData = (amount: bigint, nonce: number, deadline: bigint)
     },
     message: {
       details: { token: FOLD, amount, expiration: Number(deadline), nonce },
-      spender: ROUTER,
+      spender,
       sigDeadline: deadline,
     },
   }) as const;

@@ -74,6 +74,35 @@ const externalContracts = {
         "error TransactionDeadlinePassed()",
       ]),
     },
+    PositionManager: {
+      address: "0xbD216513d74C8cf14cf4747E6AaA6420FF64ee9e",
+      abi: parseAbi([
+        poolKey,
+        "struct PermitDetails { address token; uint160 amount; uint48 expiration; uint48 nonce; }",
+        "struct PermitSingle { PermitDetails details; address spender; uint256 sigDeadline; }",
+        "function multicall(bytes[] data) payable returns (bytes[] results)",
+        "function permit(address owner, PermitSingle permitSingle, bytes signature) payable returns (bytes err)",
+        "function modifyLiquidities(bytes unlockData, uint256 deadline) payable",
+        "function ownerOf(uint256 tokenId) view returns (address)",
+        "function getPoolAndPositionInfo(uint256 tokenId) view returns (PoolKey key, uint256 info)",
+        "event Transfer(address indexed from, address indexed to, uint256 indexed id)",
+        "error MaximumAmountExceeded(uint128 maximumAmount, uint128 amountRequested)",
+        "error MinimumAmountInsufficient(uint128 minimumAmount, uint128 amountReceived)",
+        "error DeadlinePassed(uint256 deadline)",
+      ]),
+    },
+    StateView: {
+      address: "0x7fFE42C4a5DEeA5b0feC41C94C136Cf115597227",
+      abi: parseAbi([
+        "function getSlot0(bytes32 poolId) view returns (uint160 sqrtPriceX96, int24 tick, uint24 protocolFee, uint24 lpFee)",
+        "function getLiquidity(bytes32 poolId) view returns (uint128)",
+        "function getFeeGrowthGlobals(bytes32 poolId) view returns (uint256 feeGrowthGlobal0, uint256 feeGrowthGlobal1)",
+        "function getFeeGrowthInside(bytes32 poolId, int24 tickLower, int24 tickUpper) view returns (uint256 feeGrowthInside0X128, uint256 feeGrowthInside1X128)",
+        "function getPositionInfo(bytes32 poolId, address owner, int24 tickLower, int24 tickUpper, bytes32 salt) view returns (uint128 liquidity, uint256 feeGrowthInside0LastX128, uint256 feeGrowthInside1LastX128)",
+        "function getTickBitmap(bytes32 poolId, int16 tick) view returns (uint256)",
+        "function getTickLiquidity(bytes32 poolId, int24 tick) view returns (uint128 liquidityGross, int128 liquidityNet)",
+      ]),
+    },
     Permit2: {
       address: "0x000000000022D473030F116dDEE9F6B43aC78BA3",
       abi: parseAbi([

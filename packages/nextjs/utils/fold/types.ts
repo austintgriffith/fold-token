@@ -22,3 +22,39 @@ export type Position = {
   voteLocks: VoteLock[];
   exits: Exit[];
 };
+
+export type PoolName = "ETH" | "USDC";
+/** Prices as the pool stores them: s = sqrt(raw FOLD per raw unit of the other token). FOLD up means s down. */
+export type PoolHistory = {
+  /** Pool price at each sample. */
+  s: number[];
+  /** Pool liquidity in range at each sample. */
+  liquidity: number[];
+  /** Dollars earned per unit of liquidity since the sample before. */
+  fee: number[];
+};
+export type Pool = {
+  name: PoolName;
+  id: `0x${string}`;
+  size: number;
+  volume24h: number;
+  volume30d: number;
+  fees30d: number;
+  /** Dollar prices at the first and last sample. */
+  foldUsd: [number, number];
+  quoteUsd: [number, number];
+  history: PoolHistory;
+  /** Liquidity between each pair of ticks, near the current price. */
+  depth: { from: number; to: number; liquidity: number }[];
+};
+export type LpPosition = {
+  id: string;
+  pool: PoolName;
+  tickLower: number;
+  tickUpper: number;
+  liquidity: string;
+  sqrtPriceX96: string;
+  /** Uncollected fees, base units. */
+  feeQuote: string;
+  feeFold: string;
+};

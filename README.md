@@ -1,6 +1,6 @@
 # $FOLD token
 
-Price, buy, sell, unlock and claim FOLD. Live at https://fold-token.vercel.app
+Price, buy, sell, unlock and claim FOLD, and earn fees as an LP. Live at https://fold-token.vercel.app
 
 Built with Scaffold-ETH 2. It deploys no contracts. It uses the live FOLD, Interfold vote-lock, and Uniswap v4 contracts on Ethereum mainnet, where they already are. Addresses are in `packages/nextjs/contracts/externalContracts.ts`.
 
@@ -12,9 +12,16 @@ Built with Scaffold-ETH 2. It deploys no contracts. It uses the live FOLD, Inter
 | Approve FOLD | FOLD `approve(Permit2, exact amount)` | you | you can't sell here |
 | Sell | sign a 20-minute Permit2 permit, then `execute` | you | nothing changes |
 | Unlock | `setApprovalForAll(VotingEscrow)` once, then `beginWithdrawal(id)` per lock | lock owner | FOLD stays locked |
+| Add liquidity | sign a 20-minute permit, then PositionManager `multicall(permit, modifyLiquidities)`. FOLD/ETH only | you | nothing changes |
+| Collect | `modifyLiquidities` (decrease by 0, take) | position owner | fees wait, no deadline |
+| Remove all | `modifyLiquidities` (burn, take) | position owner | it stays in the pool |
 | Claim | `withdraw(id)` after 30 days | lock owner | FOLD waits, no deadline |
 
 `beginWithdrawal` gets 50% extra gas. Wallet estimates ran out of gas in fork tests.
+
+Add and remove fail, and spend nothing but gas, if the price moves more than 1% first.
+
+"Would have made" replays the pool's real fees over the last 30 days in two-hour steps, and counts how your money would have split the fees further. See `replay` in `packages/nextjs/utils/fold/liquidity.ts`.
 
 ## Run it on a fork
 

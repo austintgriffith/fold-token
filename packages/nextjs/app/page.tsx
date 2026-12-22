@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { NextPage } from "next";
+import { EarnFees } from "~~/components/fold/EarnFees";
 import { Holdings } from "~~/components/fold/Holdings";
 import { PriceChart } from "~~/components/fold/PriceChart";
 import { SwapCard } from "~~/components/fold/SwapCard";
@@ -14,6 +15,9 @@ const Home: NextPage = () => (
       <Suspense>
         <Holdings />
       </Suspense>
+    </div>
+    <div className="mt-14">
+      <EarnFees />
     </div>
   </div>
 );
