@@ -1,62 +1,89 @@
 # $FOLD token
 
-Price, buy, sell, unlock and claim FOLD, run your nodes, vote, and earn fees as an LP. Works for any wallet: connect one or look up an address. Live at https://fold-token.vercel.app
+**Live: [fold-token.vercel.app](https://fold-token.vercel.app)**
 
-Built with Scaffold-ETH 2. It deploys no contracts. It uses the live FOLD, Interfold vote-lock, and Uniswap v4 contracts on Ethereum mainnet, where they already are. Addresses are in `packages/nextjs/contracts/externalContracts.ts`.
+One page for [Interfold](https://theinterfold.com)'s FOLD token. See what you can really sell, what's locked and when it unlocks. Trade, vote, manage your nodes and earn fees.
 
-## What each button does
+Works for any wallet: connect yours, or look up an address or ENS name.
 
-| Button | Call | Who | If nobody calls |
-| --- | --- | --- | --- |
-| Buy | Universal Router `execute` (FOLD/ETH v4 pool) | you | nothing changes |
-| Approve FOLD | FOLD `approve(Permit2, exact amount)` | you | you can't sell here |
-| Sell | sign a 20-minute Permit2 permit, then `execute` | you | nothing changes |
-| Unlock | `setApprovalForAll(VotingEscrow)` once, then `beginWithdrawal(id)` per lock | lock owner | FOLD stays locked |
-| Undo (unlock) | VotingEscrow `cancelWithdrawalRequest(id)` | lock owner | the wait keeps running |
-| Claim (node pay) | Interfold `claimRewards(ids)` | node owner | pay waits, no deadline seen |
-| Add tickets | approve sUSDS, then BondingRegistry `addTicketBalanceFor(node, amount)` | node owner | nothing changes |
-| Take back | BondingRegistry `claimExitsFor(node, max, max)` after 30 days | node owner | it waits |
-| Lock (votes) | VotingEscrow `createLock(amount)`, plus `delegate(self)` the first time | you | no votes |
-| Add liquidity | sign a 20-minute permit, then PositionManager `multicall(permit, modifyLiquidities)`. FOLD/ETH only | you | nothing changes |
-| Collect | `modifyLiquidities` (decrease by 0, take) | position owner | fees wait, no deadline |
-| Remove all | `modifyLiquidities` (burn, take) | position owner | it stays in the pool |
-| Claim | `withdraw(id)` after 30 days | lock owner | FOLD waits, no deadline |
+Independent tool, not run by Interfold. No added fees.
 
-`beginWithdrawal` gets 50% extra gas. Wallet estimates ran out of gas in fork tests.
+<a href="https://fold-token.vercel.app"><img src="docs/screenshot.png" alt="The $FOLD token page" width="640"></a>
 
-Add sends the plan on screen: that range, and at most the FOLD and ETH shown under the button. The token you typed can go at most 5% over. If the price moves so that it would cost more, it fails and spends only gas. Remove fails if you would get less than at a price 1% away. These limits are on amounts, not on price: a range on one side of the price can still go through after a bigger move, for the same amounts.
+## What you can do
 
-"Would have made" replays every trade in the pool over the last 30 days, and counts how your money would have split the fees further. See `replay` in `packages/nextjs/utils/fold/liquidity.ts`.
+- **Trade:** price chart, buy and sell FOLD with ETH on Uniswap v4.
+- **Holdings:** see free and locked FOLD. Unlock, undo an unlock, and claim.
+- **Network:** every node, its tickets, and every job. Claim node pay, add tickets, and take your bond back after leaving.
+- **Vote:** your votes, past proposals, and locking FOLD for more votes. Ballots are cast on [Interfold's site](https://governance.theinterfold.com).
+- **Earn fees:** drag a price range, see what it would have earned in the last 30 days, then add liquidity. Past fees don't predict future fees.
 
-## Run it on a fork
+## What each button calls
+
+There are no contracts in this repo. The page uses contracts already on Ethereum mainnet. Addresses are in [`externalContracts.ts`](packages/nextjs/contracts/externalContracts.ts).
+
+| Button | Call |
+| --- | --- |
+| Buy | Universal Router `execute` |
+| Sell | FOLD `approve(Permit2, amount)`, sign a 20-minute permit, then `execute` |
+| Unlock | `setApprovalForAll(VotingEscrow)` once, then `beginWithdrawal(id)` for each lock |
+| Undo | VotingEscrow `cancelWithdrawalRequest(id)` |
+| Claim (unlocked FOLD) | VotingEscrow `withdraw(id)`, after 30 days |
+| Claim (node pay) | Interfold `claimRewards(ids)` |
+| Add tickets | approve sUSDS, then BondingRegistry `addTicketBalanceFor(node, amount)` |
+| Take back | BondingRegistry `claimExitsFor(node, max, max)`, after 30 days |
+| Lock (for votes) | approve FOLD, `createLock(amount)`, and `delegate(self)` the first time |
+| Add liquidity | approve FOLD, sign a 20-minute permit, then PositionManager `multicall`. FOLD/ETH only |
+| Collect | PositionManager `modifyLiquidities` (decrease by 0, take) |
+| Remove all | PositionManager `modifyLiquidities` (burn, take) |
+
+**Spending limits:** adding liquidity spends at most the FOLD and ETH shown under the button. The token you type can go at most 5% over. If the price moves so that it would cost more, it fails and you only pay gas. These limits are on amounts, not price.
+
+**Past fees:** the page replays the last 30 days of trades in the pool, and counts how your money would have split the fees further. See `replay` in [`liquidity.ts`](packages/nextjs/utils/fold/liquidity.ts).
+
+## Before you trust it
+
+- The code has had no professional audit. Start with a small amount.
+- The page never holds your funds. Your wallet approves every transaction.
+- Interfold's contracts can be upgraded by their owners. If they move, parts of this page could break.
+- The server and its RPC provider see the addresses you look up.
+
+## Run it
+
+You need Node 22 or newer, Yarn, and a free [Alchemy](https://dashboard.alchemy.com) key.
+
+```bash
+git clone https://github.com/austintgriffith/fold-token.git
+cd fold-token
+yarn install
+cp packages/nextjs/.env.example packages/nextjs/.env.local   # add ALCHEMY_API_KEY
+yarn start
+```
+
+Open http://localhost:3000. **This is mainnet: transactions spend real money.**
+
+To test without real money, run a fork with [Foundry](https://getfoundry.sh):
 
 ```bash
 anvil --fork-url <your mainnet RPC> --port 8599 --chain-id 1
-echo 'RPC_URL=http://127.0.0.1:8599' > packages/nextjs/.env.local
-yarn install && yarn start
 ```
 
-Point your test wallet at the fork too, or it will send real transactions.
+Set `RPC_URL=http://127.0.0.1:8599` in `.env.local`, and point a test wallet at the same URL. If you skip the wallet step, it sends real transactions. The page waits for new blocks, so if a transaction looks stuck, run `cast rpc evm_mine -r http://127.0.0.1:8599`.
 
-## Tests
+## Test
 
-`yarn workspace @se-2/nextjs test` checks the range maths, spending limits, transaction encoding and fee replay.
+```bash
+yarn workspace @se-2/nextjs test
+```
+
+Covers range maths, spending limits, transaction encoding, fee replay and proposal links.
 
 ## Deploy
 
-`ALCHEMY_API_KEY` is set on the Vercel project. The browser never sees it; reads go through `/api/rpc`.
+Set `ALCHEMY_API_KEY` in your Vercel project, then run `yarn vercel --prod`. The browser never sees the key, because reads go through `/api/rpc`.
 
-```bash
-yarn next:build
-yarn vercel --prod --yes --project fold-token
-```
+Visitors share your Alchemy quota. The built-in limit is per server and easy to get around, so set a spending cap in Alchemy too.
 
-After deploying, load the site and buy a very small amount to check it end to end.
+## Built with
 
-## Trust
-
-- **Who can block you:** Vercel or Alchemy could take this page down. The contracts still work from Etherscan or the Interfold app.
-- **Open:** all code is here. Run it yourself with your own node.
-- **Limits:** each visitor gets a set number of reads a minute, counted per server. Set a spending cap in Alchemy too.
-- **Privacy:** the server and Alchemy see addresses you look up. GeckoTerminal sees only our server.
-- **Funds:** this app never holds funds and adds no fee. Interfold's contracts are upgradeable by their owners.
+[Scaffold-ETH 2](https://scaffoldeth.io), Next.js, wagmi, viem and Uniswap v4. Chart data from GeckoTerminal. MIT licensed.
