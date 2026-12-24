@@ -1,18 +1,17 @@
-import { POOL_KEY } from "./swap";
+import { POOL_KEYS } from "./swap";
 import type { Pool, PoolName } from "./types";
 import { type Address, type Hex, encodeAbiParameters, parseAbiParameters } from "viem";
 
-const USDC = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
 /** The two FOLD pools with real volume. Both: 0.3% to LPs, tick spacing 60, no hooks, FOLD is currency1. */
 export const POOLS = {
   ETH: {
     id: "0x909e4a022a7505d44b19b36fe76ee18567379ee4c9697438acde2e159c006c32",
-    key: POOL_KEY,
+    key: POOL_KEYS.ETH,
     decimals: 18,
   },
   USDC: {
     id: "0x53fe4b18518342d4a54253d25e01c2a4637255fa399a101cc406097e70d54247",
-    key: { ...POOL_KEY, currency0: USDC as Address },
+    key: POOL_KEYS.USDC,
     decimals: 6,
   },
 } as const satisfies Record<PoolName, unknown>;
@@ -161,11 +160,20 @@ const mintParams = [
 
 /** MINT_POSITION, SETTLE_PAIR (pay both), SWEEP (unused ETH back to the owner). FOLD/ETH pool. */
 export const encodeMint = (ticks: Ticks, liquidity: bigint, ethMax: bigint, foldMax: bigint, owner: Address): Hex => {
-  const { currency0, currency1 } = POOL_KEY;
+  const { currency0, currency1 } = POOL_KEYS.ETH;
   return encodeAbiParameters(words, [
     "0x020d14",
     [
-      encodeAbiParameters(mintParams, [POOL_KEY, ticks.lower, ticks.upper, liquidity, ethMax, foldMax, owner, "0x"]),
+      encodeAbiParameters(mintParams, [
+        POOL_KEYS.ETH,
+        ticks.lower,
+        ticks.upper,
+        liquidity,
+        ethMax,
+        foldMax,
+        owner,
+        "0x",
+      ]),
       encodeAbiParameters(parseAbiParameters("address, address"), [currency0, currency1]),
       encodeAbiParameters(parseAbiParameters("address, address"), [currency0, owner]),
     ],

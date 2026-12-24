@@ -140,6 +140,7 @@ export const PriceChart = () => {
           {[
             ["24h change", <Change key="c" value={data.change24h / 100} />],
             ["24h volume", compactUsd(data.volume24h)],
+            ...(data.marketCap ? [["Market cap", compactUsd(data.marketCap)]] : []),
             ["Pool liquidity", compactUsd(data.liquidity)],
           ].map(([label, value]) => (
             <div key={label as string}>

@@ -1,18 +1,17 @@
 import { type Address, type Hex, encodeAbiParameters, parseAbiParameters, zeroAddress } from "viem";
 import externalContracts from "~~/contracts/externalContracts";
+import type { PoolName } from "~~/utils/fold/types";
 
 const FOLD = externalContracts[1].FOLD.address;
 export const PERMIT2 = externalContracts[1].Permit2.address;
 export const ROUTER = externalContracts[1].UniversalRouter.address;
 
-/** The FOLD/ETH Uniswap v4 pool: 0.3% fee, no hooks. */
-export const POOL_KEY = {
-  currency0: zeroAddress,
-  currency1: FOLD,
-  fee: 3000,
-  tickSpacing: 60,
-  hooks: zeroAddress,
-} as const;
+const shared = { currency1: FOLD, fee: 3000, tickSpacing: 60, hooks: zeroAddress } as const;
+/** The two FOLD Uniswap v4 pools with real volume: 0.3% fee, no hooks. FOLD is always the second token. */
+export const POOL_KEYS = {
+  ETH: { ...shared, currency0: zeroAddress },
+  USDC: { ...shared, currency0: externalContracts[1].USDC.address },
+} as const satisfies Record<PoolName, unknown>;
 
 export const COMMAND_SWAP = "0x10";
 export const COMMAND_PERMIT_AND_SWAP = "0x0a10";
@@ -41,14 +40,15 @@ const swapParams = [
 ] as const;
 
 /** SWAP_EXACT_IN_SINGLE, then SETTLE_ALL (pay in), then TAKE_ALL (receive, reverts below the minimum). */
-export const encodeSwap = (buy: boolean, amountIn: bigint, minOut: bigint): Hex => {
+export const encodeSwap = (coin: PoolName, buy: boolean, amountIn: bigint, minOut: bigint): Hex => {
+  const poolKey = POOL_KEYS[coin];
   const pair = parseAbiParameters("address, uint256");
-  const [tokenIn, tokenOut]: Address[] = buy ? [zeroAddress, FOLD] : [FOLD, zeroAddress];
+  const [tokenIn, tokenOut]: Address[] = buy ? [poolKey.currency0, FOLD] : [FOLD, poolKey.currency0];
   return encodeAbiParameters(parseAbiParameters("bytes, bytes[]"), [
     "0x060c0f",
     [
       encodeAbiParameters(swapParams, [
-        { poolKey: POOL_KEY, zeroForOne: buy, amountIn, amountOutMinimum: minOut, hookData: "0x" },
+        { poolKey, zeroForOne: buy, amountIn, amountOutMinimum: minOut, hookData: "0x" },
       ]),
       encodeAbiParameters(pair, [tokenIn, amountIn]),
       encodeAbiParameters(pair, [tokenOut, minOut]),
@@ -64,7 +64,13 @@ const PermitDetails = [
 ] as const;
 
 /** One-time permission: this exact amount, this spender, gone at the deadline. */
-export const permitTypedData = (amount: bigint, nonce: number, deadline: bigint, spender: Address = ROUTER) =>
+export const permitTypedData = (
+  amount: bigint,
+  nonce: number,
+  deadline: bigint,
+  spender: Address = ROUTER,
+  token: Address = FOLD,
+) =>
   ({
     domain: { name: "Permit2", chainId: 1, verifyingContract: PERMIT2 },
     primaryType: "PermitSingle",
@@ -77,7 +83,7 @@ export const permitTypedData = (amount: bigint, nonce: number, deadline: bigint,
       PermitDetails,
     },
     message: {
-      details: { token: FOLD, amount, expiration: Number(deadline), nonce },
+      details: { token, amount, expiration: Number(deadline), nonce },
       spender,
       sigDeadline: deadline,
     },

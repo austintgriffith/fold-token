@@ -12,7 +12,7 @@ Independent tool, not run by Interfold. No added fees.
 
 ## What you can do
 
-- **Trade:** price chart, buy and sell FOLD with ETH on Uniswap v4.
+- **Trade:** price chart, buy and sell FOLD with ETH or USDC on Uniswap v4.
 - **Holdings:** see free and locked FOLD. Unlock, undo an unlock, and claim.
 - **Network:** every node, its tickets, and every job. Claim node pay, add tickets, and take your bond back after leaving.
 - **Vote:** your votes, past proposals, and locking FOLD for more votes. Ballots are cast on [Interfold's site](https://governance.theinterfold.com).
@@ -24,7 +24,7 @@ There are no contracts in this repo. The page uses contracts already on Ethereum
 
 | Button | Call |
 | --- | --- |
-| Buy | Universal Router `execute` |
+| Buy | Universal Router `execute`. With USDC: `approve(Permit2, amount)` and sign a 20-minute permit first |
 | Sell | FOLD `approve(Permit2, amount)`, sign a 20-minute permit, then `execute` |
 | Unlock | `setApprovalForAll(VotingEscrow)` once, then `beginWithdrawal(id)` for each lock |
 | Undo | VotingEscrow `cancelWithdrawalRequest(id)` |

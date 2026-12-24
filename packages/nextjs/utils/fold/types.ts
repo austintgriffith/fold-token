@@ -6,6 +6,7 @@ export type Market = {
   change24h: number;
   volume24h: number;
   liquidity: number;
+  marketCap?: number;
   candles: Candle[];
 };
 export type VoteLock = { id: string; amount: string; voting: boolean };

@@ -2,30 +2,45 @@
 
 import { useState } from "react";
 import { ActionButton } from "./ActionButton";
-import { formatEther, parseEther } from "viem";
+import { formatEther, formatUnits, parseEther, parseUnits } from "viem";
 import { useAccount, useBalance } from "wagmi";
 import { useMarket } from "~~/hooks/fold/useFold";
 import { useSwap } from "~~/hooks/fold/useSwap";
 import { useScaffoldReadContract } from "~~/hooks/scaffold-eth";
 import { fold, toNumber, usd } from "~~/utils/fold/format";
+import type { PoolName } from "~~/utils/fold/types";
 
 const GAS_RESERVE = parseEther("0.003");
-const parse = (s: string) => {
+const COINS: Record<PoolName, { decimals: number; presets: string[] }> = {
+  ETH: { decimals: 18, presets: ["0.05", "0.1", "0.5", "1"] },
+  USDC: { decimals: 6, presets: ["100", "500", "1000", "5000"] },
+};
+const parse = (s: string, decimals: number) => {
   try {
-    return /^\d*\.?\d*$/.test(s) && s && s !== "." ? parseEther(s) : 0n;
+    return /^\d*\.?\d*$/.test(s) && s && s !== "." ? parseUnits(s, decimals) : 0n;
   } catch {
     return 0n;
   }
 };
 const eth = (wei: bigint) => toNumber(wei).toLocaleString("en-US", { maximumSignificantDigits: 5 });
+// Rounds down, so we never show more than there is.
+const usdc = (units: bigint) =>
+  Number(formatUnits(units / 10_000n, 2)).toLocaleString("en-US", { minimumFractionDigits: 2 });
 
 export const SwapCard = () => {
   const [buy, setBuy] = useState(true);
+  const [coin, setCoin] = useState<PoolName>("ETH");
   const [input, setInput] = useState("");
   const [slippage, setSlippage] = useState(1);
   const { address } = useAccount();
   const { data: market } = useMarket("1W");
   const { data: ethBalance } = useBalance({ address, chainId: 1, query: { refetchInterval: 12_000 } });
+  const { data: usdcBalance } = useScaffoldReadContract({
+    contractName: "USDC",
+    functionName: "balanceOf",
+    args: [address],
+    query: { enabled: !!address },
+  });
   const { data: sellable } = useScaffoldReadContract({
     contractName: "FOLD",
     functionName: "transferableBalanceOf",
@@ -33,20 +48,23 @@ export const SwapCard = () => {
     query: { enabled: !!address },
   });
 
-  const amountIn = parse(input);
+  const { decimals, presets } = COINS[coin];
+  const inDecimals = buy ? decimals : 18;
+  const show = coin === "ETH" ? eth : usdc;
+  const amountIn = parse(input, inDecimals);
   const { amountOut, impact, quoteFailed, needsApproval, allowanceLoading, busy, approve, swap } = useSwap(
+    coin,
     buy,
     amountIn,
   );
 
-  const max = buy
-    ? ethBalance && (ethBalance.value > GAS_RESERVE ? ethBalance.value - GAS_RESERVE : 0n)
-    : (sellable as bigint | undefined);
+  const ethFree = ethBalance && (ethBalance.value > GAS_RESERVE ? ethBalance.value - GAS_RESERVE : 0n);
+  const max = (buy ? (coin === "ETH" ? ethFree : usdcBalance) : sellable) as bigint | undefined;
   const tooMuch = !!address && max !== undefined && amountIn > max;
-  const value = (wei: bigint | undefined, isEth: boolean) => {
-    const p = isEth ? market?.ethPrice : market?.price;
-    if (!wei) return "";
-    return p ? usd(toNumber(wei) * p) : "No price";
+  const value = (units: bigint | undefined, isCoin: boolean) => {
+    const p = !isCoin ? market?.price : coin === "ETH" ? market?.ethPrice : 1;
+    if (!units) return "";
+    return p ? usd(Number(formatUnits(units, isCoin ? decimals : 18)) * p) : "No price";
   };
   const flip = (next: boolean) => {
     setBuy(next);
@@ -57,14 +75,14 @@ export const SwapCard = () => {
     ? "Enter an amount"
     : tooMuch
       ? buy
-        ? "Not enough ETH"
+        ? `Not enough ${coin}`
         : "More than you can sell"
       : quoteFailed
         ? "No quote for this amount"
         : !amountOut || allowanceLoading
           ? "Getting price…"
           : needsApproval
-            ? "Approve FOLD"
+            ? `Approve ${buy ? coin : "FOLD"}`
             : buy
               ? "Buy FOLD"
               : "Sell FOLD";
@@ -86,11 +104,29 @@ export const SwapCard = () => {
         ))}
       </div>
 
-      <label className="mt-5 block">
+      <div className="mt-4 flex items-center gap-1 text-sm" role="group" aria-label={buy ? "Pay with" : "Get"}>
+        <span className="mr-1 text-muted">{buy ? "Pay with" : "Get"}</span>
+        {(Object.keys(COINS) as PoolName[]).map(c => (
+          <button
+            key={c}
+            aria-pressed={coin === c}
+            disabled={!!busy}
+            onClick={() => {
+              setCoin(c);
+              if (buy) setInput("");
+            }}
+            className={`btn btn-xs ${coin === c ? "btn-neutral" : "btn-ghost"}`}
+          >
+            {c}
+          </button>
+        ))}
+      </div>
+
+      <label className="mt-4 block">
         <span className="flex justify-between text-sm text-muted">
           <span>You pay</span>
           {address && max !== undefined && (
-            <span className="tabular-nums">{buy ? `${eth(max)} ETH free` : `${fold(max)} FOLD you can sell`}</span>
+            <span className="tabular-nums">{buy ? `${show(max)} ${coin} free` : `${fold(max)} FOLD you can sell`}</span>
           )}
         </span>
         <span className="mt-1 flex items-baseline gap-3">
@@ -103,19 +139,19 @@ export const SwapCard = () => {
             disabled={!!busy}
             onChange={e => {
               const v = e.target.value.replace(/,/g, "");
-              if (/^\d*\.?\d{0,18}$/.test(v)) setInput(v);
+              if (new RegExp(`^\\d*\\.?\\d{0,${inDecimals}}$`).test(v)) setInput(v);
             }}
           />
-          <span className="text-lg font-semibold">{buy ? "ETH" : "FOLD"}</span>
+          <span className="text-lg font-semibold">{buy ? coin : "FOLD"}</span>
         </span>
       </label>
       <div className="mt-1 h-5 text-sm text-muted tabular-nums">{value(amountIn, buy)}</div>
 
       <div className="mt-3 grid grid-cols-4 gap-2">
         {buy
-          ? ["0.05", "0.1", "0.5", "1"].map(v => (
+          ? presets.map(v => (
               <button key={v} className="btn btn-sm btn-soft" disabled={!!busy} onClick={() => setInput(v)}>
-                {v}
+                {Number(v).toLocaleString("en-US")}
               </button>
             ))
           : [25n, 50n, 75n, 100n].map(p => (
@@ -134,9 +170,9 @@ export const SwapCard = () => {
         <div className="text-sm text-muted">You get about</div>
         <div className="mt-1 flex items-baseline justify-between gap-3">
           <span className="truncate text-3xl font-semibold tabular-nums">
-            {amountOut ? (buy ? fold(amountOut) : eth(amountOut)) : "0"}
+            {amountOut ? (buy ? fold(amountOut) : show(amountOut)) : "0"}
           </span>
-          <span className="text-lg font-semibold">{buy ? "FOLD" : "ETH"}</span>
+          <span className="text-lg font-semibold">{buy ? "FOLD" : coin}</span>
         </div>
         <div className="mt-1 h-5 text-sm text-muted tabular-nums">{value(amountOut, !buy)}</div>
       </div>
@@ -171,7 +207,7 @@ export const SwapCard = () => {
               <dd className="m-0 tabular-nums">
                 {(() => {
                   const min = (amountOut * BigInt(Math.round((100 - slippage) * 100))) / 10_000n;
-                  return buy ? `${fold(min)} FOLD` : `${eth(min)} ETH`;
+                  return buy ? `${fold(min)} FOLD` : `${show(min)} ${coin}`;
                 })()}
               </dd>
             </div>

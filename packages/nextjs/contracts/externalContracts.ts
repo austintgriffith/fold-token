@@ -121,6 +121,14 @@ const externalContracts = {
         "function convertToAssets(uint256 shares) view returns (uint256)",
       ]),
     },
+    USDC: {
+      address: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      abi: parseAbi([
+        "function balanceOf(address account) view returns (uint256)",
+        "function allowance(address owner, address spender) view returns (uint256)",
+        "function approve(address spender, uint256 value) returns (bool)",
+      ]),
+    },
     LockNFT: {
       address: "0xF3eeE0f5E721b8c0073C8d85bf26A3d6EC293A0E",
       abi: parseAbi([

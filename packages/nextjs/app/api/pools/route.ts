@@ -3,6 +3,7 @@ import { mainnet } from "viem/chains";
 import externalContracts from "~~/contracts/externalContracts";
 import { overLimit, refuseQuery, tooMany } from "~~/utils/fold/limit";
 import { POOLS, joinTrades, x96ToS } from "~~/utils/fold/liquidity";
+import { searchBlocks } from "~~/utils/fold/logs";
 import { serverTransport } from "~~/utils/fold/server";
 import type { Pool, PoolName } from "~~/utils/fold/types";
 
@@ -50,14 +51,12 @@ const readPath = async (c: ReturnType<typeof client>, id: `0x${string}`, from: b
     Array.from({ length: Number(CHUNKS) }, (_, i) => {
       const fromBlock = from + 1n + BigInt(i) * size;
       const end = fromBlock + size - 1n;
-      return c.getLogs({
-        address: POOL_MANAGER,
-        event: SWAP,
-        args: { id },
+      return searchBlocks(
+        (fromBlock, toBlock) =>
+          c.getLogs({ address: POOL_MANAGER, event: SWAP, args: { id }, fromBlock, toBlock, strict: true }),
         fromBlock,
-        toBlock: end > to ? to : end,
-        strict: true,
-      });
+        end > to ? to : end,
+      );
     }),
   );
   return joinTrades(

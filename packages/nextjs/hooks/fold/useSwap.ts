@@ -8,26 +8,29 @@ import {
   COMMAND_PERMIT_AND_SWAP,
   COMMAND_SWAP,
   PERMIT2,
-  POOL_KEY,
+  POOL_KEYS,
   ROUTER,
   encodePermit,
   encodeSwap,
   permitTypedData,
 } from "~~/utils/fold/swap";
+import type { PoolName } from "~~/utils/fold/types";
 
-const { FOLD, Permit2 } = externalContracts[1];
+const { FOLD, Permit2, USDC } = externalContracts[1];
 
-export const useSwap = (buy: boolean, amountIn: bigint) => {
+export const useSwap = (coin: PoolName, buy: boolean, amountIn: bigint) => {
   const { address } = useAccount();
   const publicClient = usePublicClient({ chainId: 1 });
   const queryClient = useQueryClient();
+  // ETH needs no approval or permit.
+  const spends = !buy ? "FOLD" : coin === "USDC" ? "USDC" : undefined;
   const [busy, setBusy] = useState<string>();
   const { signTypedDataAsync } = useSignTypedData();
   const router = useScaffoldWriteContract({ contractName: "UniversalRouter" });
-  const fold = useScaffoldWriteContract({ contractName: "FOLD" });
+  const token = useScaffoldWriteContract({ contractName: spends ?? "FOLD" });
 
   const quoteArgs = (exactAmount: bigint) =>
-    [{ poolKey: POOL_KEY, zeroForOne: buy, exactAmount, hookData: "0x" }] as const;
+    [{ poolKey: POOL_KEYS[coin], zeroForOne: buy, exactAmount, hookData: "0x" }] as const;
   const quote = useScaffoldReadContract({
     contractName: "V4Quoter",
     functionName: "quoteExactInputSingle",
@@ -43,10 +46,10 @@ export const useSwap = (buy: boolean, amountIn: bigint) => {
     query: { enabled: probeIn > 0n, retry: 1 },
   });
   const allowance = useScaffoldReadContract({
-    contractName: "FOLD",
+    contractName: spends ?? "FOLD",
     functionName: "allowance",
     args: [address, PERMIT2],
-    query: { enabled: !!address && !buy },
+    query: { enabled: !!address && !!spends },
   });
 
   const approved = allowance.data as unknown as bigint | undefined;
@@ -63,7 +66,7 @@ export const useSwap = (buy: boolean, amountIn: bigint) => {
   const approve = async () => {
     setBusy("Approving…");
     try {
-      await fold.writeContractAsync({ functionName: "approve", args: [PERMIT2, amountIn] });
+      await token.writeContractAsync({ functionName: "approve", args: [PERMIT2, amountIn] });
       await allowance.refetch();
     } catch {
       // useScaffoldWriteContract already showed the reason.
@@ -80,26 +83,27 @@ export const useSwap = (buy: boolean, amountIn: bigint) => {
       const minOut = (amountOut * BigInt(Math.round((100 - slippagePct) * 100))) / 10_000n;
       const deadline = (await loud(publicClient.getBlock())).timestamp + 1200n;
       let commands: `0x${string}` = COMMAND_SWAP;
-      const inputs = [encodeSwap(buy, amountIn, minOut)];
-      if (!buy) {
+      const inputs = [encodeSwap(coin, buy, amountIn, minOut)];
+      if (spends) {
+        const spent = spends === "USDC" ? USDC.address : FOLD.address;
         const [, , nonce] = await loud(
           publicClient.readContract({
             ...Permit2,
             functionName: "allowance",
-            args: [address, FOLD.address, ROUTER],
+            args: [address, spent, ROUTER],
           }),
         );
-        const permit = permitTypedData(amountIn, nonce, deadline);
+        const permit = permitTypedData(amountIn, nonce, deadline, ROUTER, spent);
         setBusy("Sign in your wallet…");
         const signature = await loud(signTypedDataAsync(permit));
         inputs.unshift(encodePermit(permit.message, signature));
         commands = COMMAND_PERMIT_AND_SWAP;
-        setBusy("Selling…");
+        setBusy(buy ? "Buying…" : "Selling…");
       }
       await router.writeContractAsync({
         functionName: "execute",
         args: [commands, inputs, deadline],
-        value: buy ? amountIn : 0n,
+        value: spends ? 0n : amountIn,
       });
       await refresh();
       return true;
@@ -114,8 +118,8 @@ export const useSwap = (buy: boolean, amountIn: bigint) => {
     amountOut,
     impact,
     quoteFailed: amountIn > 0n && quote.isError,
-    needsApproval: !buy && amountIn > 0n && approved !== undefined && approved < amountIn,
-    allowanceLoading: !buy && !!address && approved === undefined,
+    needsApproval: !!spends && amountIn > 0n && approved !== undefined && approved < amountIn,
+    allowanceLoading: !!spends && !!address && approved === undefined,
     busy,
     approve,
     swap,

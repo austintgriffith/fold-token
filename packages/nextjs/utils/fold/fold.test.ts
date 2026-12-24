@@ -12,7 +12,7 @@ import {
   ticksFor,
 } from "./liquidity";
 import { metadataUrl, phaseOf } from "./metadata";
-import { encodeSwap } from "./swap";
+import { encodeSwap, permitTypedData } from "./swap";
 import type { Pool } from "./types";
 import { decodeAbiParameters, parseAbiParameters, parseEther } from "viem";
 import { describe, expect, test } from "vitest";
@@ -101,9 +101,33 @@ describe("encoding", () => {
     ]);
   });
   test("swap carries the amount in and the minimum out", () => {
-    const hex = encodeSwap(true, 123456789n, 987654321n);
+    const hex = encodeSwap("ETH", true, 123456789n, 987654321n);
     expect(hex).toContain((123456789).toString(16).padStart(64, "0"));
     expect(hex).toContain((987654321).toString(16).padStart(64, "0"));
+  });
+  test("swap pays in and takes out the right tokens", () => {
+    const pair = (hex: `0x${string}`) => decodeAbiParameters(parseAbiParameters("address, uint256"), hex);
+    for (const coin of ["ETH", "USDC"] as const) {
+      const { currency0, currency1 } = POOLS[coin].key;
+      const [, buy] = unpack(encodeSwap(coin, true, 5n, 6n));
+      expect([pair(buy[1]), pair(buy[2])]).toEqual([
+        [currency0, 5n],
+        [currency1, 6n],
+      ]);
+      const [, sell] = unpack(encodeSwap(coin, false, 5n, 6n));
+      expect([pair(sell[1]), pair(sell[2])]).toEqual([
+        [currency1, 5n],
+        [currency0, 6n],
+      ]);
+    }
+  });
+  test("a permit covers only the token being spent", () => {
+    const { USDC, ETH } = POOLS;
+    expect(permitTypedData(5n, 0, 9n, OWNER, USDC.key.currency0).message.details).toMatchObject({
+      token: USDC.key.currency0,
+      amount: 5n,
+    });
+    expect(permitTypedData(5n, 0, 9n).message.details.token).toBe(ETH.key.currency1);
   });
 });
 
