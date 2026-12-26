@@ -8,12 +8,14 @@ vi.mock("server-only", () => ({}));
 
 type Answer = { result?: unknown; error?: { code: number; message: string } };
 const calls: string[] = [];
+const origins: (string | null)[] = [];
 /** Answers each request as BuidlGuidl or Alchemy would. `null` means the node is down. */
 const nodes = (buidlguidl: Answer | null, alchemy: Answer | null) =>
   vi.stubGlobal("fetch", async (url: string | URL, init: RequestInit) => {
     const name = String(url).includes("buidlguidl") ? "buidlguidl" : "alchemy";
     const { id, method } = JSON.parse(init.body as string);
     calls.push(`${name} ${method}`);
+    origins.push(new Headers(init.headers).get("origin"));
     const answer = name === "buidlguidl" ? buidlguidl : alchemy;
     if (!answer) throw new TypeError("fetch failed");
     return Response.json({ jsonrpc: "2.0", id, ...answer });
@@ -31,7 +33,9 @@ const client = () => createPublicClient({ chain: mainnet, transport: serverTrans
 
 beforeEach(() => {
   calls.length = 0;
+  origins.length = 0;
   vi.stubEnv("RPC_URL", "");
+  vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "");
   vi.stubEnv("ALCHEMY_API_KEY", "test");
 });
 afterEach(() => {
@@ -64,4 +68,13 @@ test("the browser route also moves on after a node error, but not after a failed
 test("both down gives a clear error", async () => {
   nodes(null, null);
   expect(await ask()).toMatchObject({ status: 502, error: { message: "Could not reach Ethereum" } });
+});
+
+test("only BuidlGuidl is told which site is asking", async () => {
+  vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "fold-token.vercel.app");
+  nodes(null, { result: "0x13" });
+  await client().getBlockNumber();
+  await ask();
+  expect(calls).toEqual(Array(2).fill(["buidlguidl eth_blockNumber", "alchemy eth_blockNumber"]).flat());
+  expect(origins).toEqual(Array(2).fill(["https://fold-token.vercel.app", null]).flat());
 });

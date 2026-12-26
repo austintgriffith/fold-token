@@ -1,5 +1,5 @@
 import { overLimit } from "~~/utils/fold/limit";
-import { readUrls } from "~~/utils/fold/server";
+import { originHeader, readUrls } from "~~/utils/fold/server";
 
 // Lets the browser read Ethereum without seeing the RPC key. Only what this app needs, only from this site.
 const ALLOWED = new Set([
@@ -42,7 +42,7 @@ export async function POST(req: Request) {
     try {
       const res = await fetch(url, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", ...originHeader(url) },
         body: text,
         signal: AbortSignal.timeout(8_000),
         cache: "no-store",

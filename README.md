@@ -82,7 +82,7 @@ Covers range maths, spending limits, transaction encoding, fee replay, proposal 
 
 Set `ALCHEMY_API_KEY` in your Vercel project, then run `yarn vercel --prod`. The browser never sees the key, because reads go through `/api/rpc`.
 
-Reads use the [BuidlGuidl RPC](https://mainnet.rpc.buidlguidl.com), and move to Alchemy if it is down or busy. Event searches always use Alchemy, because BuidlGuidl allows 10,000 blocks at a time.
+Reads use the [BuidlGuidl RPC](https://mainnet.rpc.buidlguidl.com), and move to Alchemy if it is down or busy. On Vercel the server sends your site address as `Origin`, which gets a higher BuidlGuidl limit. Event searches always use Alchemy, because BuidlGuidl allows 10,000 blocks at a time.
 
 Visitors share your Alchemy quota. The built-in limit is per server and easy to get around, so set a spending cap in Alchemy too.
 
