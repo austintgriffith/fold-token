@@ -81,8 +81,6 @@ export type Proposal = {
   phase: "soon" | "open" | "closed";
   /** Yes, no, abstain. Only shares are meaningful. */
   tally: number[];
-  /** Timestamp that voting power is read at. */
-  snapshot: number;
 };
 export type Network = {
   nodes: NetworkNode[];

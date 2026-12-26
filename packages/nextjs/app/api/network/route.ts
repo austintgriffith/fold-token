@@ -80,7 +80,6 @@ const readProposals = async (c: Client): Promise<Proposal[]> => {
         endsAt,
         phase: phaseOf(state, startsAt, endsAt, Date.now() / 1000),
         tally: ballot?.tally.counts.map(Number) ?? [],
-        snapshot: Number(ballot?.parameters.snapshotBlock ?? 0n),
       };
     }),
   );
